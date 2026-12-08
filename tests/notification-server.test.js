@@ -85,3 +85,41 @@ test('a privately requested test sends a generic alert once per minute without n
  assert.equal(x.calls.some(c=>c.table==='flow_data'||/plaid/.test(c.table)),false);assert.equal([...x.ledger.values()][0].state,'sent');
  const invalid=await deliverNotifications(new Request('https://test',{method:'POST',headers:{'x-flow-schedule-secret':envs.FLOW_PUSH_SCHEDULE_SECRET},body:'{"action":"arbitrary"}'}),x.deps);assert.equal(invalid.status,400);
 });
+test('fresh budget, posted purchase and recorded goal progress deliver each private event once', async () => {
+ const fs=require('node:fs'), vm=require('node:vm'), path=require('node:path');
+ const c=vm.createContext({Date,Intl,crypto:require('node:crypto')});
+ for(const name of ['planning-data','product-data','growth-data','bill-data','money-data','budget-data','monthly-budget-data','notification-data']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',name+'.js'),'utf8'),c);
+ }
+ const today='2026-10-26',now=Date.parse('2026-10-26T16:05:00Z');
+ let snapshot={flowPlanning:c.defaultFlowPlanning(),transactions:[],bankAccounts:[],budgets:[],budgetsByMonth:{}};
+ const fresh=c.flowMonthlyBudgetModel(snapshot,'2026-10',today);
+ assert.equal(fresh.complete,false);
+ assert.equal(fresh.rows.find(r=>r.category==='Food').suggestedCents,null);
+ snapshot=c.flowMonthlyBudgetDraft(snapshot,'2026-10',[{category:'Food',cents:10000}]).snapshot;
+ assert.equal(snapshot.flowPlanning.setup.completed,false);
+ assert.equal(c.flowNotificationItems(snapshot,today,now).length,0);
+ snapshot.transactions.push({id:'payment',name:'Sample purchase',amount:-80,date:today,category:'Food',type:'Expense'});
+ assert.equal(c.getBudgetSpending('Food',snapshot.transactions,'2026-10'),80);
+ snapshot.flowPlanning.features.goals.push({id:'trip',name:'PRIVATE TRIP',targetCents:10000,reservedCents:0,contributionCents:2500,location:'outside'});
+ assert.equal(c.flowNotificationItems(snapshot,today,now).some(item=>item.kind==='goal'),false);
+ snapshot.flowPlanning=c.flowChangeGoalSavings(snapshot.flowPlanning,'trip',7500,[],snapshot.transactions,today);
+ const items=c.flowNotificationItems(snapshot,today,now);
+ assert.match(items.find(item=>item.kind==='budget').text,/80%.*5 days left/);
+ assert.match(items.find(item=>item.kind==='goal').title,/75% saved for PRIVATE TRIP/);
+ assert.match(items.find(item=>item.kind==='goal').text,/\$25\.00 to go/);
+ const goalKey=items.find(item=>item.kind==='goal').id;
+ const {deliverNotifications}=await import('../supabase/functions/flow-notification-delivery/handler.mjs');
+ const device={id:'d',user_id:'owner',subscription:sub,time_zone:'America/Denver',enabled:true};
+ const x=fixture({snapshot,devices:[device],now});
+ await Promise.all([deliverNotifications(scheduled(),x.deps),deliverNotifications(scheduled(),x.deps)]);
+ await deliverNotifications(scheduled(),x.deps);
+ const payloads=x.sent.map(([,body])=>JSON.parse(body));
+ assert.deepEqual(payloads.map(p=>p.tag).sort(),['flow-budget','flow-goal']);
+ assert.doesNotMatch(JSON.stringify(payloads),/PRIVATE|Food|\$25|75%|80%/);
+ assert.equal(x.ledger.get('d:'+goalKey).state,'sent');
+ const quiet=fixture({snapshot,devices:[device],now:Date.parse('2026-10-27T03:00:00Z')});
+ await deliverNotifications(scheduled(),quiet.deps);assert.equal(quiet.sent.length,0);
+ snapshot.flowPlanning.preferences.goalReminders=false;
+ assert.equal(c.flowNotificationItems(snapshot,today,now).some(item=>item.kind==='goal'),false);
+});

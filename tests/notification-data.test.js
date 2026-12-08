@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const today='2026-10-29',now=Date.parse('2026-10-29T18:00:00Z');
-function model(){const c=vm.createContext({Date,Intl});for(const n of ['planning-data','product-data','growth-data','bill-data','money-data','budget-data','notification-data'])vm.runInContext(fs.readFileSync(`${__dirname}/../js/${n}.js`,'utf8'),c);return c;}
+function model(){const c=vm.createContext({Date,Intl,crypto:require("node:crypto")});for(const n of ['planning-data','product-data','growth-data','bill-data','money-data','budget-data','notification-data'])vm.runInContext(fs.readFileSync(`${__dirname}/../js/${n}.js`,'utf8'),c);return c;}
 function snapshot(c){return {flowPlanning:{...c.defaultFlowPlanning(),setup:{step:5,completed:true},periodStartedOn:'2026-10-23',manualBalance:{cents:100000,date:today},payday:{nextDate:'2026-11-06',frequency:'biweekly'},billsConfirmed:true,reservesConfirmed:true,essentials:[],bills:[{id:'phone',name:'Phone',amountCents:4500,nextDate:'2026-11-01',frequency:'monthly'}]},transactions:[],bankAccounts:[],budgets:[],budgetsByMonth:{}};}
 const tx=(id,amount,extra={})=>({id,name:'Shop',type:'Expense',amount,source:'manual',category:'Food',status:'posted',date:today,...extra});
 test('bill reminders have separate coming-up and due-today stages, respect quiet settings and remove paid occurrences',()=>{
@@ -14,7 +14,7 @@ test('monthly limits use exact split and refund amounts, ignore transfers, pendi
  const c=model(),s=snapshot(c);s.flowPlanning.bills=[];s.budgets=[{id:'food',category:'Food',limit:100}];
  const split=c.flowSplitTransaction(tx('split',-100),[{category:'Food',cents:9000},{category:'Shopping',cents:1000}]);
  s.transactions=[split,{...split},tx('refund',10,{type:'Refund'}),tx('pending',-1000,{status:'pending'}),tx('transfer',-1000,{type:'Transfer'}),tx('future',-1000,{date:'2026-10-30'})];
- let rows=c.flowNotificationItems(s,today,now);assert.equal(rows.length,1);assert.equal(rows[0].text,'80% of your monthly limit used.');assert.equal(rows[0].href,'budgets.html?view=categories&month=2026-10');assert.match(rows[0].title,/getting close/);const near=rows[0].id;
+ let rows=c.flowNotificationItems(s,today,now);assert.equal(rows.length,1);assert.equal(rows[0].text,'80% of your monthly limit used · 2 days left this month.');assert.equal(rows[0].href,'budgets.html?view=categories&month=2026-10');assert.match(rows[0].title,/getting close/);const near=rows[0].id;
  s.transactions.push(tx('new',-20));rows=c.flowNotificationItems(s,today,now);assert.notEqual(rows[0].id,near);assert.match(rows[0].title,/reached its limit/);
  s.budgetsByMonth['2026-10']=[];assert.equal(c.flowNotificationItems(s,today,now).length,0);
  s.budgetsByMonth={};assert.equal(c.flowNotificationItems(s,'2026-11-01',now).length,0);

@@ -1,14 +1,15 @@
-# Bill and budget reminders
+# Flow reminders
 
-The bell opens an inbox of current bill and budget reminders. Tap a reminder to open its bill or budget; the clock icon snoozes it through the current local day. Reading a reminder does not mark a bill paid or change money. Paid bills and budgets below their threshold disappear automatically.
+The bell opens an inbox of current bill, budget, and savings reminders. Tap a reminder to open its bill or budget; the clock icon snoozes it through the current local day. Reading a reminder does not mark a bill paid or change money. Paid bills and budgets below their threshold disappear automatically.
 
-After setup, Home offers a one-time notification popup on supported devices. “Allow notifications” invokes the system permission prompt only from that tap. “Not now,” closing, or swiping away dismisses the offer; Account → Notifications remains available later. Demos, unfinished setup, previously shown offers, existing subscriptions and already-decided system permissions skip the popup. An iPhone Safari tab does not offer push; the installed Home Screen app does. Settings separate delivery controls from the inbox; test delivery is under “Check delivery.”
+After payday setup, your first budget, or your first savings goal, Home offers a one-time notification popup on supported devices. “Allow notifications” invokes the system permission prompt only from that tap. “Not now,” closing, or swiping away dismisses the offer; Account → Notifications remains available later. Demos, previously shown offers, existing subscriptions and already-decided system permissions skip the popup. An iPhone Safari tab does not offer push; the installed Home Screen app does. Settings separate delivery controls from the inbox; test delivery is under “Check delivery.”
 
 ## Rules
 
 - Bills: show confirmed unpaid occurrences within three days. Push once in the coming-up stage and once on the due date. A payment awaiting confirmation appears in the inbox without another payment-demand push. Overdue bills remain in the inbox for seven days; no repeated overdue pushes.
 - Budgets: posted spending reaches 80% or 100%. A monthly category limit takes precedence over a payday set-aside for the same category. Refunds and split categories follow the existing reporting rules. Transfers, pending payments, future transactions and duplicate records do not trigger budget pushes.
-- Push: opt-in per device, delivered only between 9 AM and 8 PM in the subscribed device time zone. Hourly checks, at most one bill push and one budget push per local day. Stage and daily claims prevent overlapping jobs from repeating a notice. An ambiguous delivery failure is not automatically retried.
+- Savings: a recorded contribution can trigger the highest milestone it crosses (25%, 50%, 75%, or 100%). A planned contribution or a change to the target does not trigger a reminder.
+- Push: opt-in per device, delivered only between 9 AM and 8 PM in the subscribed device time zone. Hourly checks, at most one push per reminder type per local day. Stage and daily claims prevent overlapping jobs from repeating a notice. An ambiguous delivery failure is not automatically retried.
 - Privacy: lock-screen text never includes names of bills, transaction details, balances or amounts. Push subscription destinations and encryption keys are stored in server-only tables with account-deletion cascades. Signed-in pilot checks protect subscription actions; the schedule uses a separate secret.
 - Sign-out unsubscribes this device. Removing an expired push destination does not change bank access or budgeting data.
 

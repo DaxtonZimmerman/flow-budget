@@ -50,10 +50,7 @@ export function open() {
   builderRoot.render(
     <BudgetBoundary onClose={close}>
       <MonthlyBuilder
-        month={
-          document.querySelector("#budget-month")?.value ||
-          flowToday().slice(0, 7)
-        }
+        month={getSelectedMonth()}
         onClose={close}
       />
     </BudgetBoundary>,
@@ -79,12 +76,20 @@ function mount() {
         <BudgetBoard openBuilder={open} />
       </BudgetBoundary>,
     );
+  openFromHome();
+}
+function openFromHome() {
+  if (location.hash !== "#start-budget" ||
+      !document.querySelector("#monthly-budget-board")) return;
+  open();
+  if (builderRoot) history.replaceState(history.state, "", location.pathname + location.search);
 }
 function checkOwner() {
   if (builderRoot && owner() !== builderOwner) close();
 }
 window.addEventListener("storage", checkOwner);
 document.addEventListener("flow-auth-ready", checkOwner);
+document.addEventListener("flow-auth-ready", openFromHome);
 if (document.readyState === "loading")
   document.addEventListener("DOMContentLoaded", mount, { once: true });
 else mount();

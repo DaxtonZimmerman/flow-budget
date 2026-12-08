@@ -127,11 +127,6 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
             slides.push({ key: 'spending', label: 'Recorded spending',
                 body: '<strong class="home-highlight-amount">' + money(week.spendingCents) + '</strong><p>' + date(week.since) + '–' + date(flowToday()) + '</p><div class="home-spark" role="img" aria-label="' + esc(days.map((d, i) => date(d) + ': ' + money(daily[i])).join('; ')) + '">' + daily.map((n, i) => '<span class="home-spark-day"><span class="home-spark-bar ' + (n < 0 ? 'refund' : '') + '" style="height:' + Math.abs(n) / max * 22 + 'px"></span><span class="home-spark-label">' + new Date(days[i] + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'narrow' }) + '</span></span>').join('') + '</div>' });
         }
-        const goal = (e.goals || flowFeatures(p).goals)[0];
-        if (goal) {
-            const saved = goal.remainingCents ?? goal.reservedCents;
-            slides.push({ key: 'goal', label: goal.name, body: '<strong class="home-highlight-amount">' + money(saved) + '</strong><p>of ' + money(goal.targetCents) + ' · ' + (goal.location === 'inside' ? 'kept in spending money' : 'held outside spending money') + '</p><progress value="' + Math.min(saved, goal.targetCents) + '" max="' + goal.targetCents + '" aria-label="' + esc(goal.name) + ' progress"></progress><button type="button" class="home-text-link" data-tool="goal" data-id="' + esc(goal.id) + '">Open goal ' + icon('chevron-right') + '</button>' });
-        }
         if (homeBaseline === undefined) { try { homeBaseline = JSON.parse(flowStorage.getItem('flowLastEstimate') || 'null'); } catch (_) { homeBaseline = null; } }
         const current = flowEstimateSnapshot(p, e);
         homeChanges = flowExplainChange(homeBaseline, current);
@@ -200,12 +195,32 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
         if (!path) return '';
         return '<div class="payday-runway" style="--runway-progress:' + (path.progress ?? 0) + '" role="img" aria-label="' + path.days + ' days until payday"><span><strong>' + path.days + '</strong><small>' + (path.days === 1 ? 'day to go' : 'days to go') + '</small></span></div>';
     }
+    function homeBankFeed() {
+        if (typeof loadBankFeedStatus !== 'function') return null;
+        const rows = loadBankFeedStatus(owner);
+        const ids = new Set(accounts.filter(a => p.selectedAccountIds.includes(a.id)).map(a => a.bankConnectionId));
+        const selected = ids.size ? rows.filter(row => ids.has(row.id)) : rows;
+        const phase = typeof bankSyncState !== 'undefined' ? bankSyncState.phase : '';
+        return selected.length ? bankFeedSummary(selected, phase) : null;
+    }
     function sourceFeedMarkup() {
-        if(typeof loadBankFeedStatus!=='function')return '';
-        const rows=loadBankFeedStatus(owner), ids=new Set(loadBankAccounts().filter(a=>p.selectedAccountIds.includes(a.id)).map(a=>a.bankConnectionId));
-        const selected=ids.size?rows.filter(row=>ids.has(row.id)):rows;
-        if(!selected.length)return '';
-        return '<section class="source-feed-status"><span>Transaction feed</span><button type="button" data-bank-feed-open class="source-feed-button">'+esc(bankFeedSummary(selected).title)+' '+icon('chevron-right')+'</button></section>';
+        const feed = homeBankFeed();
+        return feed ? '<section class="source-feed-status"><span>Transaction feed</span><button type="button" data-bank-feed-open class="source-feed-button">' + esc(feed.title) + ' ' + icon('chevron-right') + '</button></section>' : '';
+    }
+    function homeFeedNote() {
+        const feed = homeBankFeed();
+        if (!feed || ['connected', 'checking', 'unknown'].includes(feed.kind)) return '';
+        return '<button type="button" class="home-feed-link" data-bank-feed-open>' + icon('clock-3') + ' ' + esc(feed.title) + ' ' + icon('chevron-right') + '</button>';
+    }
+    function homeGoal(e) {
+        const goals = e.goals?.length ? e.goals : flowFeatures(p).goals;
+        const savedFor = goal => goal.remainingCents ?? goal.reservedCents;
+        const goal = goals.find(goal => savedFor(goal) < goal.targetCents) || goals[0];
+        if (!goal) return `<section class="home-panel home-goal"><div class="home-panel-heading"><h2>Savings goals</h2></div><p class="home-muted">What are you saving for?</p><button type="button" class="back-button" data-growth="goal-new">Create a goal</button></section>`;
+        const saved = Math.max(0, savedFor(goal));
+        const progress = Math.min(100, Math.floor(saved / goal.targetCents * 100));
+        const remaining = goal.targetCents - saved;
+        return `<section class="home-panel home-goal"><div class="home-panel-heading"><h2>Savings goal</h2><button type="button" class="home-text-link" data-growth="goals">All goals ${icon('chevron-right')}</button></div><button type="button" class="home-goal-card" data-growth="goal-view" data-id="${esc(goal.id)}"><span class="home-goal-name">${icon('flag')}${esc(goal.name)}${icon('chevron-right')}</span><span class="home-goal-value">${money(saved)} <small>of ${money(goal.targetCents)}</small></span><progress value="${progress}" max="100" aria-label="${esc(goal.name)} progress"></progress><span class="home-goal-caption">${remaining > 0 ? money(remaining) + ' to go' : 'Goal reached'} <strong>${progress}%</strong></span></button></section>`;
     }
     function renderSourceSheet(result='') {
         const panel=dialog.querySelector('#source-status-panel');if(!panel||owner!==flowStorage.getItem('flow_user_id'))return;
@@ -227,21 +242,41 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
         home.dataset.design = 'payday-path';
         const e = estimate(), source = homeSource(), tasks = homeTasks(e), today = flowToday();
         const recent = flowRecentTransactions(transactions);
-        const upcoming = p.billsConfirmed ? e.bills.filter(b => b.dueDate >= today && b.dueDate <= p.payday.nextDate).slice(0, 2) : [];
-        let notice = '';
-        if (p.setup.completed && !e.ready) notice = '<div class="home-notice" role="status">' + icon('circle-help') + '<div><strong>Let’s update your plan</strong><p>' + esc(e.missing[0]) + '.</p></div>' + button('Details', 'breakdown', 'home-text-link') + '</div>';
-        else if (e.ready && e.leftCents < 0) notice = '<div class="home-notice">' + icon('triangle-alert') + '<div><strong>Your plan needs adjusting</strong><p>Your plan needs more than you have available.</p></div></div>';
-        else if (e.ready && source.caution) notice = '<div class="home-notice">' + icon('clock-3') + '<div><strong>' + esc(source.label) + '</strong><p>Flow checks automatically. Open details if your balance needs attention.</p></div>' + button('Details', 'home-source', 'home-text-link') + '</div>';
-        const heroAction = !e.ready ? recoveryAction(e, 'home-primary') : e.leftCents < 0 ? '<a class="home-primary" href="budgets.html">Adjust my plan ' + icon('arrow-right') + '</a>' : '<button type="button" class="home-primary" data-tool="purchase">Can I spend this? ' + icon('arrow-right') + '</button>';
-        const hero = '<section class="payday-hero home-hero" id="flow-decision-tools" aria-labelledby="home-money-title"><div class="home-hero-period">' + icon('sun') + ' ' + (validPlanDate(p.payday.nextDate) ? 'Until ' + date(p.payday.nextDate) + ' payday' : 'Your payday plan') + '</div><h3 class="home-amount">' + (e.ready ? money(Math.abs(e.leftCents)) : p.setup.completed ? 'Let’s check' : 'Let’s make a plan') + '</h3><h2 id="home-money-title">' + (e.ready ? e.leftCents < 0 ? 'Estimated shortfall' : 'Estimated to spend' : p.setup.completed ? 'Confirm your plan' : 'Start with your next payday') + '</h2><div class="home-hero-meta">' + button(esc(source.label), 'home-source', 'home-source-button') + button('How it works ' + icon('chevron-right'), 'breakdown', 'home-text-link') + '</div>' + '<div class="home-hero-actions">' + heroAction + receivedPayButton('home-paid-button') + '</div></section>';
-        const path = '<section class="home-panel home-payday-path"><div class="home-panel-heading"><h2>Coming up</h2><a class="home-text-link" href="bills.html">All bills</a></div><div class="home-path"><div class="home-path-stop"><span class="home-path-dot">' + icon('circle-dot') + '</span><strong>Today</strong><small>' + date(today) + '</small></div>' + upcoming.map(b => button('<span class="home-path-dot">' + icon('receipt') + '</span><strong>' + esc(b.name) + '</strong><small>' + date(b.dueDate) + '</small>', 'bill', 'home-path-stop', 'data-id="' + esc(b.id) + '" aria-label="View ' + esc(b.name) + ', due ' + date(b.dueDate) + '"')).join('') + button('<span class="home-path-dot">' + icon('flag') + '</span><strong>Payday</strong><small>' + date(p.payday.nextDate) + '</small>', 'payday', 'home-path-stop') + '</div>' + (!p.billsConfirmed ? '<p class="home-footnote">Confirm your bills in setup to add them to the path.</p>' : '') + '</section>';
-        const next = e.ready && tasks.length ? '<section class="home-next">' + homeTask(tasks[0]) + (tasks.length > 1 ? button('Open your check-in', 'home-tasks', 'home-all-tasks') : '') + '</section>' : '';
-        const highlights = '<details class="mobile-home-overview"><summary>This month’s activity ' + icon('chevron-down') + '</summary>' + homeOverview() + '</details>' + homeHighlights(e);
+        const hasPayday = validPlanDate(p.payday.nextDate);
+        const firstBudget = !p.setup.completed && !loadBudgets(today.slice(0, 7)).length;
+        const upcoming = billState().rows.filter(b => !b.paid && b.dueDate >= today).slice(0, 2);
+        const heroAction = firstBudget ? '<a class="home-primary" href="budgets.html?view=categories#start-budget">Start a budget ' + icon('arrow-right') + '</a>'
+            : !p.setup.completed ? '<a class="home-primary" href="setup.html">Set up payday ' + icon('arrow-right') + '</a>'
+            : !e.ready ? recoveryAction(e, 'home-primary')
+            : e.leftCents < 0 ? '<a class="home-primary" href="budgets.html">Adjust my plan ' + icon('arrow-right') + '</a>'
+            : '<button type="button" class="home-primary" data-tool="purchase">Can I spend this? ' + icon('arrow-right') + '</button>';
+        const headline = e.ready ? money(Math.abs(e.leftCents)) : p.setup.completed ? 'Check your plan' : 'Make a plan';
+        const subtitle = e.ready ? (e.leftCents < 0 ? 'Estimated shortfall' : 'Estimated to spend')
+            : p.setup.completed ? (e.missing[0] || 'Confirm your available money')
+            : firstBudget ? 'Start with a few spending limits.' : 'See what you can spend until payday.';
+        const extraAction = firstBudget ? '<a href="setup.html" class="home-paid-button">Set up payday</a>' : receivedPayButton('home-paid-button');
+        const sourceDetails = p.setup.completed ? button(esc(source.label), 'home-source', 'home-source-button') + button('How it works ' + icon('chevron-right'), 'breakdown', 'home-text-link') : '';
+        const hero = `<section class="payday-hero home-hero" id="flow-decision-tools" aria-labelledby="home-money-title">
+          <div class="home-hero-period">${icon('sun')} ${hasPayday ? 'Until ' + date(p.payday.nextDate) + ' payday' : 'Until payday'}</div>
+          <h3 class="home-amount">${headline}</h3><h2 id="home-money-title">${esc(subtitle)}</h2>
+          <div class="home-hero-meta">${sourceDetails}</div><div class="home-feed-note" data-home-feed>${homeFeedNote()}</div>
+          <div class="home-hero-actions">${heroAction}${extraAction}</div></section>`;
+        const checkpoints = [
+            ...upcoming.map(b => ({ label: b.name, due: b.dueDate, icon: 'receipt', action: 'bill', id: b.billId })),
+            ...(hasPayday ? [{ label: 'Payday', due: p.payday.nextDate, icon: 'flag', action: 'payday' }] : [])
+        ].sort((a, b) => a.due.localeCompare(b.due));
+        const path = `<section class="home-panel home-payday-path"><div class="home-panel-heading"><h2>Coming up</h2><a class="home-text-link" href="bills.html">Bills ${icon('chevron-right')}</a></div>
+          ${checkpoints.length ? '<div class="home-path">' + checkpoints.map(row => button(
+            '<span class="home-path-dot">' + icon(row.icon) + '</span><strong>' + esc(row.label) + '</strong><small>' + date(row.due) + '</small>',
+            row.action, 'home-path-stop', row.id ? 'data-id="' + esc(row.id) + '"' : '')).join('') + '</div>' :
+            '<p class="home-muted">No upcoming bills or payday on your plan yet.</p>'}</section>`;
+        const next = e.ready && e.leftCents >= 0 && tasks.length ? '<section class="home-next">' + homeTask(tasks[0]) + '</section>' : '';
+        const highlights = '<details class="mobile-home-overview home-activity-fold"><summary>This month’s activity ' + icon('chevron-down') + '</summary>' + homeOverview() + '</details>' + homeHighlights(e);
         const simpleMath=e.ready?'<details class="home-money-details"><summary>Your money at a glance</summary><div class="home-simple-math"><span>Available estimate<strong>'+money(e.balanceCents)+'</strong></span><span>Planned costs<strong>'+money(e.balanceCents-e.leftCents)+'</strong></span></div></details>':'';
         const visualHero=hero.replace('<h3 class="home-amount">',runway()+'<h3 class="home-amount">').replace('<div class="home-hero-meta">',simpleMath+'<div class="home-hero-meta">');
         const essentials=e.ready&&e.reserves.length?'<section class="home-panel home-everyday"><div class="home-panel-heading"><div><h2>Already set aside</h2><p class="home-muted">Ready for everyday spending</p></div><a href="budgets.html" class="home-text-link">Plan '+icon('chevron-right')+'</a></div><div class="home-everyday-list">'+e.reserves.slice(0,3).map(r=>button('<span class="home-everyday-icon">'+icon(({Food:'utensils',Transport:'car',Entertainment:'music'})[r.category]||'wallet')+'</span><span><strong>'+esc(r.name)+'</strong><small>'+money(r.usedCents ?? r.spentCents)+' used'+(r.pendingCents?' · '+money(r.pendingCents)+' pending':'')+'</small></span><strong>'+money(r.budgetRemainingCents ?? r.remainingCents)+'<small>left</small></strong>'+icon('chevron-right'),'essential','home-everyday-row','data-id="'+esc(r.id)+'"')).join('')+'</div></section>':'';
-        const phoneHero = window.FlowMobileViews ? FlowMobileViews.decorateHero(visualHero, e, validPlanDate(p.payday.nextDate) ? planDays(today, p.payday.nextDate) : 0) : visualHero;
-        home.innerHTML = '<header class="home-greeting"><div><p>' + esc(new Date().toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})) + '</p><h1>Today</h1></div><a href="add-transaction.html" class="home-quick-add" aria-label="Add a transaction">' + icon('plus') + '</a></header>' + notice + '<div class="home-layout"><div class="home-main-column">' + phoneHero + next + essentials + path + '</div><div class="home-side-column">' + highlights + '<section class="home-panel home-recent"><div class="home-panel-heading"><h2>Recent activity</h2><a class="home-text-link" href="transactions.html">See all</a></div><div class="transaction-list">' + (recent.map(recentRow).join('') || '<div class="home-empty"><p>Your payments will appear here.</p><a href="account.html#bank-connections" class="home-text-link">Connect a bank ' + icon('chevron-right') + '</a><a href="add-transaction.html" class="home-text-link">Add a payment ' + icon('chevron-right') + '</a></div>') + '</div></section></div></div>';
+        const phoneHero = e.ready && window.FlowMobileViews ? FlowMobileViews.decorateHero(visualHero, e, validPlanDate(p.payday.nextDate) ? planDays(today, p.payday.nextDate) : 0) : visualHero;
+        home.innerHTML = '<header class="home-greeting"><div><p>' + esc(new Date().toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})) + '</p><h1>Today</h1></div><a href="add-transaction.html" class="home-quick-add" aria-label="Add a transaction">' + icon('plus') + '</a></header>' + '<div class="home-layout"><div class="home-main-column">' + phoneHero + path + next + essentials + '</div><div class="home-side-column">' + homeGoal(e) + highlights + '<section class="home-panel home-recent"><div class="home-panel-heading"><h2>Recent activity</h2><a class="home-text-link" href="transactions.html">See all</a></div><div class="transaction-list">' + (recent.map(recentRow).join('') || '<div class="home-empty"><p>Your payments will appear here.</p><a href="account.html#bank-connections" class="home-text-link">Connect a bank ' + icon('chevron-right') + '</a><a href="add-transaction.html" class="home-text-link">Add a payment ' + icon('chevron-right') + '</a></div>') + '</div></section></div></div>';
         mountHomeCarousel();
     }
     function renderBills() {
@@ -738,7 +773,7 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
         catch (error) { event.target.checked = !event.target.checked; notify(error.message); }
     });
     document.addEventListener('flow-bank-updated', event => { if (setupDirty || dialog.open) {if(event.detail?.changed)notify('New bank activity arrived. Finish your current edit to refresh the view.');} else render(); });
-    document.addEventListener('flow-bank-status-updated',()=>{const feed=dialog.querySelector('[data-source-feed]');if(feed&&owner===flowStorage.getItem('flow_user_id')){feed.innerHTML=sourceFeedMarkup();icons();}});
+    document.addEventListener('flow-bank-status-updated',()=>{const feed=dialog.querySelector('[data-source-feed]');if(owner!==flowStorage.getItem('flow_user_id'))return;const note=home?.querySelector('[data-home-feed]');if(feed)feed.innerHTML=sourceFeedMarkup();if(note){const markup=homeFeedNote();if(note.dataset.markup!==markup){note.innerHTML=markup;note.dataset.markup=markup;}}if(feed||note)icons();});
     dialog.addEventListener('close', () => { reserveReview=null; checkIn = null; if (!setupDirty) render(); window.FlowApp?.restoreControl(modalInvoker); });
     document.addEventListener('flow-transaction-updated', render);
     document.addEventListener('flow-transaction-view-refresh', render);

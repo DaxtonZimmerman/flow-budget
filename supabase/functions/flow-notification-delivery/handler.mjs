@@ -1,5 +1,10 @@
 import { buildNotifications, flowNotificationClock } from '../_shared/notification-engine.mjs';
 import { pushOptions, validPushSubscription } from '../flow-notifications/handler.mjs';
+const groupedPush={
+    bill:'Upcoming bills need a look. Open Flow to check them.',
+    budget:'Your budgets need a look. Open Flow to check them.',
+    goal:'You hit savings milestones. Open Flow to see your progress.',
+};
 const response=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 function sameSecret(a,b) {
     if(typeof a!=='string'||typeof b!=='string'||b.length<32)return false;
@@ -68,9 +73,9 @@ export async function deliverNotifications(request,deps) {
             const prior=await db.from('flow_push_deliveries').select('event_key,state,retry_at,attempts').eq('subscription_id',device.id);
             if(prior.error)throw prior.error;
             const seen=new Set(prior.data.filter(r=>!(r.state==='failed'&&r.retry_at&&Date.parse(r.retry_at)<=now&&r.attempts<3)).map(r=>r.event_key));
-            for(const kind of ['bill','budget']) {
+            for(const kind of Object.keys(groupedPush)) {
                 const fresh=alerts.filter(item=>item.kind===kind&&!seen.has(item.id));if(!fresh.length)continue;
-                // At most one bill notice and one budget notice per local day.
+                // At most one notice of each kind per local day.
                 const dailyKey='daily:'+kind+':'+clock.today;
                 const daily=await db.rpc('claim_flow_push',{p_subscription:device.id,p_event:dailyKey});
                 if(daily.error)throw daily.error;if(!daily.data)continue;
@@ -80,7 +85,7 @@ export async function deliverNotifications(request,deps) {
                 const keys=[dailyKey,...claimed.map(r=>r.id)];
                 let accepted=false;
                 try {
-                    await deps.send(device.subscription,JSON.stringify({title:'Flow.',body:claimed.length===1?claimed[0].pushText:kind==='bill'?'Upcoming bills need a look. Open Flow to check them.':'Your budgets need a look. Open Flow to check them.',
+                    await deps.send(device.subscription,JSON.stringify({title:'Flow.',body:claimed.length===1?claimed[0].pushText:groupedPush[kind],
                         tag:'flow-'+kind,href:'index.html#notifications'}),{...options,timeout:10000});
                     accepted=true;
                     await recordClaims(db,device.id,keys,{state:'sent',sent_at:new Date(now).toISOString(),retry_at:null});

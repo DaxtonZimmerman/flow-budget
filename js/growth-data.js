@@ -8,7 +8,8 @@ function validFlowGrowthFeatures(f) {
     const sourceKey=s=>{if(s==='')return true;try{const k=JSON.parse(s);return Array.isArray(k)&&k.length===4&&k.slice(0,3).every(x=>text(x,300))&&cents(k[3])&&k[3]>0;}catch(_){return false;}};
     const list=(rows,check,max=100)=>Array.isArray(rows)&&rows.length<=max&&rows.every(check)&&new Set(rows.map(r=>r.id)).size===rows.length;
     if(!g||![1,2].includes(g.version)||!list(g.goalDetails,r=>r&&text(r.id)&&f.goals.some(x=>x.id===r.id)&&text(r.description,1000)&&['sparkles','car','plane','house','shield-check','graduation-cap','gift','heart'].includes(r.icon)&&
-        (r.photo===''||typeof r.photo==='string'&&r.photo.length<=90000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(r.photo))&&list(r.activity,a=>a&&text(a.id)&&validPlanDate(a.date)&&Number.isSafeInteger(a.cents)&&a.cents!==0,200)))return false;
+        (r.photo===''||typeof r.photo==='string'&&r.photo.length<=90000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(r.photo))&&list(r.activity,a=>a&&text(a.id)&&validPlanDate(a.date)&&Number.isSafeInteger(a.cents)&&a.cents!==0&&
+        (a.milestone===undefined||a.cents>0&&[25,50,75,100].includes(a.milestone)),200)))return false;
     if(g.goalDetails.reduce((n,r)=>n+r.photo.length,0)>900000)return false;
     if(g.version===2){
         const b=g.budgetGuide,keys=a=>Array.isArray(a)&&a.length<=5000&&a.every(k=>text(k,1000))&&new Set(a).size===a.length;
@@ -216,7 +217,13 @@ function flowChangeGoalSavings(planning,goalId,deltaCents,accounts,transactions,
     goal.coveredBillPayments=flowBillPaymentCoverage(next,getBillTrackingState(next,accounts,transactions,today).rows,accounts);
     const growth=flowEnableGrowth(next);let detail=growth.goalDetails.find(r=>r.id===goalId);
     if(!detail){detail={id:goalId,description:'',photo:'',icon:'sparkles',activity:[]};growth.goalDetails.push(detail);}
-    detail.activity.push({id:crypto.randomUUID(),date:today,cents:deltaCents});detail.activity=detail.activity.slice(-200);
+    const activity={id:crypto.randomUUID(),date:today,cents:deltaCents};
+    if(deltaCents>0){
+        const prior=Math.max(0,...detail.activity.map(entry=>entry.milestone||0));
+        const milestone=[100,75,50,25].find(percent=>percent>prior&&current/goal.targetCents<percent/100&&goal.reservedCents/goal.targetCents>=percent/100);
+        if(milestone)activity.milestone=milestone;
+    }
+    detail.activity.push(activity);detail.activity=detail.activity.slice(-200);
     return next;
 }
 function flowNetWorth(planning,accounts,today=flowToday(),now=Date.now()) {

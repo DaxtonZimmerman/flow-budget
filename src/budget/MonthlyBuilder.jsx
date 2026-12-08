@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Sheet, MoneyInput, MonthlyReview, money } from "./components.jsx";
+import { Sheet, MoneyInput, MonthlyPayComparison, money } from "./components.jsx";
 import { capture, saveWorkspace, parseMoney, owner } from "./workspace.js";
 const asInput = (cents) => (cents == null ? "" : (cents / 100).toFixed(2));
 const prettyDate = (s) =>
@@ -9,7 +9,6 @@ const prettyDate = (s) =>
   });
 export function MonthlyBuilder({ month, onClose }) {
   const [base, setBase] = useState(capture),
-    [step, setStep] = useState(0),
     [error, setError] = useState("");
   useEffect(() => {
     const refresh = () => {
@@ -43,16 +42,21 @@ export function MonthlyBuilder({ month, onClose }) {
       }),
     [base, month, excluded, included],
   );
-  const rows = model.rows.map((row) => ({
-    ...row,
-    value: Object.hasOwn(edits, row.category)
-      ? edits[row.category]
-      : asInput(row.suggestedCents ?? row.existingCents),
-    picked: Object.hasOwn(picks, row.category)
-      ? picks[row.category]
-      : row.existingCents !== null ||
-        (!row.uncategorized && row.suggestedCents > 0),
-  }));
+  const hasSavedLimits = model.rows.some((row) => row.existingCents !== null);
+  const rows = model.rows.map((row) => {
+    const starterPick =
+      row.exampleCents !== null && ["Food", "Transport"].includes(row.category);
+    const defaultPick = row.existingCents !== null ||
+      (!hasSavedLimits && (row.suggestedCents > 0 || starterPick));
+    return {
+      ...row,
+      defaultPick,
+      value: edits[row.category] ??
+        asInput(row.existingCents ?? row.suggestedCents ?? row.exampleCents),
+      picked: picks[row.category] ?? defaultPick,
+    };
+  }).sort((a, b) => Number(b.defaultPick) - Number(a.defaultPick));
+  const categoriesWithPurchases = new Set(model.purchases.map((row) => row.category));
   const choices = rows
     .filter((r) => r.picked)
     .map((r) => ({ category: r.category, cents: parseMoney(r.value) }));
@@ -69,23 +73,13 @@ export function MonthlyBuilder({ month, onClose }) {
     } catch (e) {
       calculationError = e.message;
     }
-  function next() {
-    if (!valid || calculationError) {
-      setError(
-        calculationError || "Choose a category and enter a limit above zero.",
-      );
+  function save() {
+    if (!preview) {
+      setError(calculationError || "Choose a category and enter a limit above zero.");
       return;
     }
-    setError("");
-    setStep(1);
-  }
-  function save() {
     try {
-      const result = flowMonthlyBudgetDraft(base.snapshot, month, choices, {
-        excludedKeys: [...excluded],
-        includedKeys: [...included],
-      });
-      saveWorkspace(result.snapshot, base);
+      saveWorkspace(preview.snapshot, base);
       onClose();
     } catch (e) {
       setError(e.message);
@@ -114,12 +108,10 @@ export function MonthlyBuilder({ month, onClose }) {
       title={
         purchaseCategory
           ? purchaseCategory + " purchases"
-          : step === 0
-            ? "Choose your categories"
-            : "Your monthly budget"
+          : hasSavedLimits ? "Edit monthly budget" : "Start a budget"
       }
       onClose={onClose}
-      resetKey={purchaseCategory || step}
+      resetKey={purchaseCategory}
     >
       {purchaseCategory ? (
         <>
@@ -187,123 +179,100 @@ export function MonthlyBuilder({ month, onClose }) {
         </>
       ) : (
         <>
-          <div
-            className="rb-progress"
-            aria-label={"Step " + (step + 1) + " of 2"}
-          >
-            {["Choose categories", "Save budget"].map((label, i) => (
-              <span key={label} className={i <= step ? "is-active" : ""}>
-                {label}
-              </span>
-            ))}
-          </div>
-          {step === 0 ? (
-            <>
-              <div className="rb-body">
-                <p className="rb-eyebrow">{monthName}</p>
-                <h3 className="rb-heading">Budget what matters to you.</h3>
-                <p className="rb-subtitle">
-                  Pick your categories. Adjust any suggested amount.
-                </p>
-                <div className="rb-history-period">
-                  {model.complete
-                    ? "Latest 30 days"
-                    : model.stale
-                      ? "Older history — choose your amounts"
-                      : model.days +
-                        " days of history — choose your amounts"}{" "}
-                  · {prettyDate(model.from)}–{prettyDate(model.through)}
-                </div>
-                <div className="rb-builder-rows">
-                  {rows.map((r) => (
-                    <section
-                      key={r.category}
-                      className={
-                        "rb-builder-row" + (!r.picked ? " rb-not-selected" : "")
-                      }
-                    >
-                      <div className="rb-builder-row-head">
-                        <label className="rb-pick">
-                          <input
-                            type="checkbox"
-                            checked={r.picked}
-                            onChange={(e) => {
-                              setPicks({
-                                ...picks,
-                                [r.category]: e.target.checked,
-                              });
-                              setError("");
-                            }}
-                          />
-                          <strong>{r.category}</strong>
-                        </label>
-                        <button
-                          type="button"
-                          className="inline-link"
-                          onClick={() => setPurchaseCategory(r.category)}
-                        >
-                          See purchases ›
-                        </button>
-                      </div>
-                      <p>
-                        {r.uncategorized
-                          ? "Optional · choose your own amount."
-                          : r.canSuggest
-                            ? "Suggested " +
-                              money(r.suggestedCents) +
-                              " · based on recent spending."
-                            : r.existingCents !== null
-                              ? "Your current monthly limit."
-                              : "Choose your monthly limit."}
-                      </p>
-                      {r.picked && (
-                        <MoneyInput
-                          label={r.category + " monthly limit"}
-                          value={r.value}
-                          onChange={(v) => {
-                            setEdits({ ...edits, [r.category]: v });
-                            setError("");
-                          }}
-                          placeholder="Choose an amount"
-                        />
-                      )}
-                    </section>
-                  ))}
-                </div>
-                <p className="rb-footnote">
-                  Only checked categories will have a limit for {monthName}.
-                </p>
-                {error && (
-                  <p className="rb-error" role="alert">
-                    {error}
+          <div className="rb-body">
+            <p className="rb-eyebrow">{monthName}</p>
+            <p className="rb-subtitle">
+              Pick your categories. Adjust any suggested amount.
+            </p>
+            {!model.complete && (
+              <p className="rb-history-period">
+                {model.stale ? "Your recent spending is out of date." : "There’s too little history for personal suggestions."}
+                {!hasSavedLimits && " Use the examples or set your own limits."}
+              </p>
+            )}
+            <div className="rb-builder-rows">
+              {rows.map((r) => (
+                <section
+                  key={r.category}
+                  className={
+                    "rb-builder-row" + (!r.picked ? " rb-not-selected" : "")
+                  }
+                >
+                  <div className="rb-builder-row-head">
+                    <label className="rb-pick">
+                      <input
+                        type="checkbox"
+                        checked={r.picked}
+                        onChange={(e) => {
+                          setPicks({
+                            ...picks,
+                            [r.category]: e.target.checked,
+                          });
+                          setError("");
+                        }}
+                      />
+                      <strong>{r.category}</strong>
+                    </label>
+                    {categoriesWithPurchases.has(r.category) && (
+                      <button
+                        type="button"
+                        className="inline-link"
+                        onClick={() => setPurchaseCategory(r.category)}
+                        aria-label={"See " + r.category + " purchases"}
+                      >
+                        See purchases ›
+                      </button>
+                    )}
+                  </div>
+                  <p>
+                    {r.existingCents !== null
+                      ? "Your current monthly limit."
+                      : r.suggestedCents > 0
+                        ? money(r.suggestedCents) + (r.typical
+                            ? " · based on typical spending"
+                            : " · based on the latest 30 days")
+                        : r.exampleCents !== null
+                          ? money(r.exampleCents) + " · editable example"
+                          : "Choose your monthly limit."}
                   </p>
+                  {r.picked && (
+                    <MoneyInput
+                      label={r.category + " monthly limit"}
+                      value={r.value}
+                      onChange={(v) => {
+                        setEdits({ ...edits, [r.category]: v });
+                        setError("");
+                      }}
+                      placeholder="Choose an amount"
+                    />
+                  )}
+                </section>
+              ))}
+            </div>
+            <MonthlyPayComparison capacity={preview?.capacity} />
+            {error && (
+              <div className="rb-error" role="alert">
+                <p>{error}</p>
+                {/Refresh/.test(error) && (
+                  <button className="inline-link" type="button" onClick={() => {
+                    setBase(capture());
+                    setError("");
+                  }}>
+                    Refresh amounts
+                  </button>
                 )}
               </div>
-              <footer className="rb-footer">
-                <span>{choices.length} selected</span>
-                <button type="button" className="save-button" onClick={next}>
-                  Continue →
-                </button>
-              </footer>
-            </>
-          ) : (
-            <MonthlyReview
-              monthName={monthName}
-              choices={choices}
-              capacity={preview?.capacity}
-              valid={valid && Boolean(preview)}
-              error={error || calculationError}
-              onBack={() => {
-                setStep(0);
-                setError("");
-              }}
-              onSave={save}
-              onRefresh={() => {
-                setBase(capture());
-                setError("");
-              }}
-            />
-          )}
+            )}
+          </div>
+          <footer className="rb-footer">
+            <span>
+              {choices.length} selected
+              {valid && " · " + money(choices.reduce((sum, choice) => sum + choice.cents, 0))}
+            </span>
+            <button type="button" className="save-button" onClick={save}>
+              Save budget
+            </button>
+          </footer>
         </>
       )}
     </Sheet>

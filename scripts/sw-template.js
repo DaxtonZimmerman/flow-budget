@@ -79,11 +79,16 @@ self.addEventListener('push',event=>{
         let data;try{data=event.data?.json();}catch{}
         const allowedBodies=new Set(['A bill is due today. Open Flow to check it.','A bill is coming up. Open Flow to see what’s due.',
             'A budget needs a look. Open Flow to see your plan.','Upcoming bills need a look. Open Flow to check them.',
-            'Your budgets need a look. Open Flow to check them.','You’re all set. Flow reminders will appear here.']);
+            'Your budgets need a look. Open Flow to check them.','You’re all set. Flow reminders will appear here.',
+            'Here’s your Flow alert. Notifications are working.',
+            'You reached a budget limit. Open Flow to see where you stand.',
+            'You’re getting close to a budget limit. Open Flow to see what’s left.',
+            'You hit a savings milestone. Open Flow to see your progress.',
+            'You hit savings milestones. Open Flow to see your progress.']);
         await self.registration.showNotification('Flow.',{
             body:allowedBodies.has(data?.body)?data.body:'Open Flow to check your reminders.',
             icon:new URL('assets/flow-icon-192.png',root).href,badge:new URL('assets/flow-icon-192.png',root).href,
-            tag:['flow-bill','flow-budget','flow-test'].includes(data?.tag)?data.tag:'flow-reminder',
+            tag:['flow-bill','flow-budget','flow-goal','flow-test'].includes(data?.tag)?data.tag:'flow-reminder',
             data:{href:new URL('index.html#notifications',root).href}
         });
     })());

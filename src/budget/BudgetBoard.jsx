@@ -104,60 +104,55 @@ export function BudgetBoard({ openBuilder }) {
       </header>
       <section className="rb-monthly-intro">
         <div>
-          <span className="rb-eyebrow">Monthly budget</span>
-          <h3>Choose your monthly limits.</h3>
-          <p>Start with recent spending. Adjust what you need.</p>
+          <h3>{budgets.length ? "Monthly limits" : "Your first budget"}</h3>
+          <p>
+            {budgets.length ? "See how your spending compares." : "Pick a few categories to start."}
+          </p>
         </div>
         <button type="button" className="save-button" onClick={openBuilder}>
-          Build my budget →
+          {budgets.length ? "Edit budget" : "Start a budget"}
         </button>
       </section>
-      <BudgetSummary
-        limitCents={measured.reduce(
-          (n, r) => n + Math.round(r.budget.limit * 100),
-          0,
-        )}
-        spentCents={measured.reduce((n, r) => n + r.spentCents, 0)}
-      />
-      <section
-        className="budget-page-card rb-monthly-categories"
-        data-react-budget
-      >
-        <div className="section-top">
-          <div>
-            <p className="small-label">Monthly limits</p>
-            <h3>Category budgets</h3>
-          </div>
-        </div>
-        <div id="budget-page-list" className="rb-budget-grid">
-          {measured.map(({ budget, spentCents }) => (
-            <BudgetCard
-              key={budget.category}
-              budget={budget}
-              spentCents={spentCents}
-              onEdit={() =>
-                setEditing({
-                  base: capture(),
-                  category: budget.category,
-                  value: budget.limit.toFixed(2),
-                })
-              }
-              onDelete={() => setRemoving(budget)}
-              onActivity={() => setActivity(budget.category)}
-            />
-          ))}
-        </div>
-        {budgets.length === 0 && (
-          <div className="rb-empty">
-            <span aria-hidden="true">◒</span>
-            <h3>Your first month starts here.</h3>
-            <p>Build a starting budget or add a category.</p>
-            <button type="button" className="save-button" onClick={openBuilder}>
-              Build my budget
-            </button>
-          </div>
-        )}
-      </section>
+      {budgets.length > 0 && (
+        <>
+          <BudgetSummary
+            limitCents={measured.reduce(
+              (n, r) => n + Math.round(r.budget.limit * 100),
+              0,
+            )}
+            spentCents={measured.reduce((n, r) => n + r.spentCents, 0)}
+          />
+          <section
+            className="budget-page-card rb-monthly-categories"
+            data-react-budget
+          >
+            <div className="section-top">
+              <div>
+                <p className="small-label">Monthly limits</p>
+                <h3>Category budgets</h3>
+              </div>
+            </div>
+            <div id="budget-page-list" className="rb-budget-grid">
+              {measured.map(({ budget, spentCents }) => (
+                <BudgetCard
+                  key={budget.category}
+                  budget={budget}
+                  spentCents={spentCents}
+                  onEdit={() =>
+                    setEditing({
+                      base: capture(),
+                      category: budget.category,
+                      value: budget.limit.toFixed(2),
+                    })
+                  }
+                  onDelete={() => setRemoving(budget)}
+                  onActivity={() => setActivity(budget.category)}
+                />
+              ))}
+            </div>
+          </section>
+        </>
+      )}
       {notice && (
         <p role="status" className="rb-footnote">
           {notice}

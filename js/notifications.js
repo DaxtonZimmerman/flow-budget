@@ -58,7 +58,7 @@
         for(const item of items){
             const row=make('article',undefined,'notification-row'+(!readIds.has(item.id)?' is-unread':''));
             const link=make('a',undefined,'notification-open');link.href=item.href;link.onclick=()=>{markRead([item.id]);dialog.close();};
-            const symbol=make('span',undefined,'notification-symbol');symbol.innerHTML='<i data-lucide="'+(item.kind==='bill'?'calendar-days':'wallet')+'" aria-hidden="true"></i>';
+            const symbol=make('span',undefined,'notification-symbol');symbol.innerHTML='<i data-lucide="'+(item.kind==='bill'?'calendar-days':item.kind==='goal'?'sparkles':'wallet')+'" aria-hidden="true"></i>';
             const copy=make('span',undefined,'notification-copy');copy.append(make('strong',item.title),make('span',item.text));
             const arrow=make('span','›','notification-chevron');arrow.setAttribute('aria-hidden','true');link.append(symbol,copy,arrow);
             const later=button('','snooze','notification-snooze');later.setAttribute('aria-label','Remind me tomorrow: '+item.title);later.dataset.id=item.id;later.innerHTML='<i data-lucide="clock-3" aria-hidden="true"></i>';
@@ -69,9 +69,9 @@
     }
     function renderWelcome(body){
         const art=make('div',undefined,'notification-welcome-art');art.innerHTML='<i data-lucide="bell-ring" aria-hidden="true"></i><span class="notification-spark">✦</span>';body.append(art);
-        body.append(make('p','Bills coming up. Budgets getting close. A helpful nudge, right when you need it.','notification-welcome-copy'));
+        body.append(make('p','Get a heads-up for bills, budgets, and savings milestones.','notification-welcome-copy'));
         const benefits=make('div',undefined,'notification-benefits');
-        for(const [symbol,label] of [['calendar-days','Stay ahead of bills'],['wallet','Keep spending on track']]){const row=make('div');row.innerHTML='<i data-lucide="'+symbol+'" aria-hidden="true"></i>';row.append(make('span',label));benefits.append(row);}body.append(benefits);
+        for(const [symbol,label] of [['calendar-days','Stay ahead of bills'],['wallet','Keep spending on track'],['sparkles','Celebrate savings milestones']]){const row=make('div');row.innerHTML='<i data-lucide="'+symbol+'" aria-hidden="true"></i>';row.append(make('span',label));benefits.append(row);}body.append(benefits);
         body.append(button('Allow notifications','welcome-enable','save-button notification-allow'),button('Not now','not-now','notification-later'));
         body.append(make('p','Your amounts stay private. You’re in control.','notification-welcome-privacy'));
     }
@@ -86,7 +86,7 @@
         else label=on?'On for this device':'Off for this device';
         phone.append(make('p',label,'detail-help'));
         if(!demo&&supported()&&!isPhoneTab()&&Notification.permission!=='denied'&&server?.ready){phone.append(button(on?'Turn off':'Turn on',on?'disable':'enable',on?'back-button':'save-button'));}
-        settings.append(phone,make('p','Remind me about','notification-section-label'),preference('Upcoming bills','billReminders',p.preferences.billReminders!==false),preference('Budget limits','budgetReminders',p.preferences.budgetReminders!==false),preference('Reminders in Flow','remindersEnabled',p.preferences.remindersEnabled!==false));
+        settings.append(phone,make('p','Remind me about','notification-section-label'),preference('Upcoming bills','billReminders',p.preferences.billReminders!==false),preference('Budget limits','budgetReminders',p.preferences.budgetReminders!==false),preference('Savings progress','goalReminders',p.preferences.goalReminders!==false),preference('All reminders','remindersEnabled',p.preferences.remindersEnabled!==false));
         settings.append(make('p','Quiet hours · 8 PM–9 AM','detail-help'),make('p','Balances and amounts stay off your lock screen.','detail-help'));
         if(on){const advanced=make('details',undefined,'notification-test');advanced.append(make('summary','Check delivery'),button('Send a test','test','back-button'));settings.append(advanced);}body.append(settings);
     }
@@ -94,11 +94,17 @@
     function rememberIntro(){try{flowStorage.setItem(introKey(),'done');}catch{}}
     function offerIntro(){
         clearTimeout(introTimer);
-        let p,seen;try{p=loadFlowPlanning();seen=flowStorage.getItem(introKey())==='done';}catch{return;}
-        const allowed=flowShouldOfferNotifications({demo,onHome:document.body.dataset.page==='home',setupComplete:p.setup.completed,
+        if(demo||document.body.dataset.page!=='home'||document.hidden||document.querySelector('dialog[open]'))return;
+        let p,budgets,seen;try{
+            const snapshot=getFlowSnapshot();
+            p=snapshot.flowPlanning||defaultFlowPlanning();
+            budgets=snapshot.budgetsByMonth?.[flowToday().slice(0,7)]??snapshot.budgets??[];
+            seen=flowStorage.getItem(introKey())==='done';
+        }catch{return;}
+        const allowed=flowShouldOfferNotifications({demo,onHome:true,setupComplete:p.setup.completed||budgets.length>0||flowFeatures(p).goals.length>0,
             remindersEnabled:p.preferences.remindersEnabled!==false,supported:supported()&&!isPhoneTab(),ready:server?.ready===true,
             permission:typeof Notification==='undefined'?'unsupported':Notification.permission,subscribed:Boolean(subscription&&server?.subscribed),seen});
-        if(!allowed||document.hidden||document.querySelector('dialog[open]'))return;
+        if(!allowed)return;
         const expected=owner;
         introTimer=setTimeout(()=>{if(identity()!==expected||owner!==expected||document.hidden||document.querySelector('dialog[open]'))return;rememberIntro();open('welcome');},700);
     }
@@ -160,7 +166,7 @@
         try{if(action==='enable'||action==='welcome-enable'){await enable();rememberIntro();if(action==='welcome-enable'){dialog.close();return;}}else if(action==='disable')await disable();else if(action==='test')await request({action:'test',subscription:subscription.toJSON()});statusText=action==='test'?'Test sent. Check your notifications.':action==='enable'?'Notifications are on.':'Notifications are off on this device.';}
         catch(error){statusText=error.message;if(action==='welcome-enable'&&Notification.permission!=='default'){rememberIntro();view='settings';}}finally{busy=false;render();}
     });
-    document.addEventListener('change',event=>{const key=event.target.dataset.notificationPreference;if(!['remindersEnabled','billReminders','budgetReminders'].includes(key))return;try{savePlan(p=>{p.preferences[key]=event.target.checked;});statusText='Saved.';}catch(error){statusText=error.message;render();}});
+    document.addEventListener('change',event=>{const key=event.target.dataset.notificationPreference;if(!['remindersEnabled','billReminders','budgetReminders','goalReminders'].includes(key))return;try{savePlan(p=>{p.preferences[key]=event.target.checked;});statusText='Saved.';}catch(error){statusText=error.message;render();}});
     for(const name of ['DOMContentLoaded','flow-auth-ready','flow-cloud-ready','flow-payday-rendered','flow-planning-updated','flow-budgets-updated','flow-transaction-updated','flow-transaction-data-updated','flow-accounts-updated'])document.addEventListener(name,schedule);
     window.addEventListener('storage',schedule);window.addEventListener('focus',schedule);window.addEventListener('hashchange',schedule);
     navigator.serviceWorker?.addEventListener('message',event=>{if(event.source?.scriptURL===new URL('sw.js',root).href&&event.data?.type==='FLOW_OPEN_NOTIFICATIONS'){requestedOpen=true;schedule();}});

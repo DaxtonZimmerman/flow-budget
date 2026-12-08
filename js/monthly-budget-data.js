@@ -62,20 +62,33 @@ function flowMonthlyBudgetModel(
   const totals = new Map(),
     counts = new Map(),
     purchases = [];
-  for (const t of recent) {
+  const earlierTotals = [new Map(), new Map()];
+  for (const t of sample) {
     if (t.type !== "Refund" && t.amount >= 0) continue;
     const key = flowTransactionKey(t),
       excluded = skipped.has(key) || excludedRefunds.has(key);
+    const window = Math.floor(planDays(t.date, through) / 30);
+    const windowStart = addPlanDays(through, -30 * (window + 1) + 1);
     for (const part of flowTransactionParts(t)) {
       if (part.income) continue;
       const category = part.category || "Other";
+      const net = t.type === "Refund" ? -part.cents : part.cents;
+      if (window > 0) {
+        const accountStart = t.source === "bank"
+          ? bankGroups.get(JSON.stringify([t.bankConnectionId, t.accountId]))
+          : coverageStart;
+        if (!excluded && coverageStart <= windowStart && accountStart <= windowStart) {
+          const bucket = earlierTotals[window - 1];
+          const entry = bucket.get(category) || { cents: 0, purchases: 0 };
+          entry.cents += net;
+          if (t.type !== "Refund") entry.purchases++;
+          bucket.set(category, entry);
+        }
+        continue;
+      }
       if (!totals.has(category)) totals.set(category, 0);
       if (!excluded)
-        totals.set(
-          category,
-          totals.get(category) +
-            (t.type === "Refund" ? -part.cents : part.cents),
-        );
+        totals.set(category, totals.get(category) + net);
       if (t.type !== "Refund" && !excluded)
         counts.set(category, (counts.get(category) || 0) + 1);
       purchases.push({
@@ -94,13 +107,15 @@ function flowMonthlyBudgetModel(
   }
   const saved =
     snapshot.budgetsByMonth?.[targetMonth] || snapshot.budgets || [];
+  const examples = { Food: 10000, Transport: 5000, Shopping: 5000, Entertainment: 4000 };
   const categories = new Set([
     ...totals.keys(),
     ...saved.map((b) => b.category),
+    ...flowFeatures(planning).categories.filter((c) => !c.archived).map((c) => c.name),
+    ...Object.keys(examples),
+    "Bills",
+    "Other",
   ]);
-  if (!categories.size)
-    for (const category of ["Food", "Transport", "Entertainment", "Bills"])
-      categories.add(category);
   const rows = [...categories]
     .map((category) => {
       const observedCents = totals.get(category) || 0,
@@ -108,15 +123,25 @@ function flowMonthlyBudgetModel(
       const existingCents = saved.find((b) => b.category === category)?.limit;
       const canSuggest =
         complete && !uncategorized && (counts.get(category) || 0) > 0;
+      const comparable = earlierTotals
+        .map((bucket) => bucket.get(category))
+        .filter((entry) => entry?.purchases >= 2 && entry.cents > 0)
+        .map((entry) => entry.cents);
       // Round up to a usable $5 limit. Never annualise a few days of activity,
       // label a negative net refund as spending, or shrink essentials to fit pay.
       const suggestedCents = canSuggest
-        ? Math.ceil(Math.max(0, observedCents) / 500) * 500
+        ? Math.ceil(Math.max(0, observedCents > 0 && comparable.length
+            ? flowMedian([observedCents, ...comparable])
+            : observedCents) / 500) * 500
         : null;
       return {
         category,
         observedCents,
         suggestedCents,
+        typical: canSuggest && observedCents > 0 && comparable.length > 0,
+        exampleCents: !complete && !saved.length && Object.hasOwn(examples, category)
+          ? examples[category]
+          : null,
         canSuggest,
         uncategorized,
         existingCents:

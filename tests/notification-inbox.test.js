@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function app({demo=true,push=false,permission='default',permissionResult='denied',setupComplete=true,seen=false}={}) {
+function app({demo=true,push=false,permission='default',permissionResult='denied',setupComplete=true,hasBudget=setupComplete,seen=false}={}) {
  const handlers=new Map(),windowHandlers=new Map(),tasks=[],saved=new Map();let account='owner',data;const timers=new Map();let permissionCalls=0;
  class Node {
   constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attributes={};this.handlers=new Map();this.textContent='';this.className='';this.isConnected=true;this.classList={toggle:(name,on)=>{const names=new Set(this.className.split(' ').filter(Boolean));if(on)names.add(name);else names.delete(name);this.className=[...names].join(' ');}};}
@@ -22,10 +22,10 @@ function app({demo=true,push=false,permission='default',permissionResult='denied
  const body=new Node('body'),toolbar=new Node('div'),profile=new Node('button');body.dataset.page='home';toolbar.className='toolbar-actions';profile.dataset.openAccount='';toolbar.append(profile);body.append(toolbar);
  const doc={body,hidden:false,activeElement:body,createElement:tag=>new Node(tag),querySelector:s=>body.querySelector(s),addEventListener:(n,fn)=>handlers.set(n,[...(handlers.get(n)||[]),fn]),dispatchEvent:e=>{for(const fn of handlers.get(e.type)||[])fn(e);}};
  const context={Date,Intl,URL,Event,Promise,document:doc,navigator:{userAgent:''},flowDemoMode:demo,flowStorage:{getItem:k=>k==='flow_user_id'?account:saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)},location:{href:'https://sample.invalid/flow/'+(demo?'demo/':'')+'index.html',pathname:'/flow/index.html',hash:'',search:''},history:{replaceState:()=>{}},matchMedia:()=>({matches:false}),queueMicrotask:fn=>tasks.push(fn),setInterval:()=>{},setTimeout:(fn,ms)=>{if(ms===700){const id={};timers.set(id,fn);return id;}return setTimeout(fn,ms);},clearTimeout:id=>{if(timers.has(id))timers.delete(id);else clearTimeout(id);},addEventListener:(n,fn)=>windowHandlers.set(n,fn)};context.window=context;context.FlowAuth={authorized:true,user:{id:account}};
- const c=vm.createContext(context);for(const file of ['planning-data','product-data','bill-data','money-data','budget-data','notification-data'])vm.runInContext(fs.readFileSync(`${__dirname}/../js/${file}.js`,'utf8'),c);
+ const c=vm.createContext(context);for(const file of ['planning-data','product-data','growth-data','bill-data','money-data','budget-data','notification-data'])vm.runInContext(fs.readFileSync(`${__dirname}/../js/${file}.js`,'utf8'),c);
  if(seen)saved.set('flow-notification-onboarding:owner','done');
  if(push){c.isSecureContext=true;c.PushManager=function(){};c.Notification={permission,requestPermission:async()=>{permissionCalls++;c.Notification.permission=permissionResult;return permissionResult;}};c.navigator.serviceWorker={getRegistration:async()=>({active:true,pushManager:{getSubscription:async()=>null}}),addEventListener:()=>{}};}
- const day=c.flowToday();data={flowPlanning:{...c.defaultFlowPlanning(),setup:{step:5,completed:setupComplete},periodStartedOn:c.addPlanDays(day,-3),payday:{nextDate:c.addPlanDays(day,7),frequency:'weekly'},bills:[{id:'phone',name:'Phone',amountCents:1000,nextDate:c.addPlanDays(day,1),frequency:'monthly'}],billsConfirmed:true,reservesConfirmed:true},transactions:[],bankAccounts:[],budgets:[{category:'Food',limit:100}],budgetsByMonth:{}};
+ const day=c.flowToday();data={flowPlanning:{...c.defaultFlowPlanning(),setup:{step:5,completed:setupComplete},periodStartedOn:c.addPlanDays(day,-3),payday:{nextDate:c.addPlanDays(day,7),frequency:'weekly'},bills:[{id:'phone',name:'Phone',amountCents:1000,nextDate:c.addPlanDays(day,1),frequency:'monthly'}],billsConfirmed:true,reservesConfirmed:true},transactions:[],bankAccounts:[],budgets:hasBudget?[{category:'Food',limit:100}]:[],budgetsByMonth:{}};
  c.getFlowSnapshot=()=>data;c.loadFlowPlanning=()=>data.flowPlanning;c.saveFlowPlanning=p=>{data.flowPlanning=p;doc.dispatchEvent(new Event('flow-planning-updated'));};c.getFlowClient=()=>({functions:{invoke:async()=>({data:{ready:push,subscribed:permission==='granted'}})}});
  vm.runInContext(fs.readFileSync(`${__dirname}/../js/notifications.js`,'utf8'),c);
  const flush=()=>{for(let i=0;tasks.length&&i<40;i++)tasks.shift()();assert.equal(tasks.length,0);};flush();
@@ -64,4 +64,8 @@ test('finishing setup offers notifications without reopening setup, while an own
  const x=app({demo:false,push:true,setupComplete:false});await x.settle();assert.equal(x.timers.size,0);
  x.data.flowPlanning.setup.completed=true;x.refresh();assert.equal(x.timers.size,1);x.runIntro();assert.equal(x.body.querySelector('#flow-notifications-dialog').open,true);await x.click('not-now');
  const y=app({demo:false,push:true});await y.settle();assert.equal(y.timers.size,1);y.switch();assert.equal(y.timers.size,0);y.runIntro();assert.equal(y.body.querySelector('#flow-notifications-dialog'),null);assert.equal(y.saved.has('flow-notification-onboarding:owner'),false);
+});
+test('saving a first budget is enough to offer reminders on Home',async()=>{
+ const x=app({demo:false,push:true,setupComplete:false,hasBudget:true});
+ await x.settle();assert.equal(x.timers.size,1);assert.equal(x.permissionCalls(),0);
 });
