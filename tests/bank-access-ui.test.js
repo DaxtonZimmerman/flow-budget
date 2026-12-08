@@ -1,16 +1,19 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const root=__dirname+'/../';
-async function screen(t,state={status:'none',is_owner:false},connections=[]) {
+async function screen(t,state={status:'none',is_owner:false},connections=[],feed=[]) {
  const {JSDOM}=await import('jsdom'),dom=new JSDOM(fs.readFileSync(root+'account.html','utf8'),{url:'https://flow.example/account.html',runScripts:'outside-only'}),w=dom.window;
  t.after(()=>w.close());w.localStorage.setItem('flow_user_id','signed-in-user');
  w.getFlowClient=()=>({auth:{getUser:async()=>({data:{user:{id:'signed-in-user'}}})}});
  const calls=[];let current=state;
+ w.loadBankFeedStatus=()=>feed;
+ w.bankFeedState=require('../js/bank-status.js').bankFeedState;
  w.bankRequest=async(action,body)=>{
   calls.push({action,body});
   if(action==='request-bank-access') {current={status:'pending',is_owner:false};return current;}
   if(action==='decide-bank-access') {current={...current,requests:current.requests.map(r=>({...r,status:body.decision}))};return {saved:true};}
   if(action==='bank-access')return current;
   if(action==='connections')return {connections,new_connection_environment:current.status==='approved'?'production':null};
+  if(action==='reconnect')return {link_token:'sample-repair-token'};
   throw new Error('Unexpected bank action');
  };
  w.eval(fs.readFileSync(root+'js/bank-connections.js','utf8'));
@@ -25,6 +28,17 @@ test('request first, pending disables Link, no bank credentials or Plaid opened'
  assert.equal(calls.filter(c=>c.action==='request-bank-access').length,1);
  assert.equal(calls.some(c=>c.action==='create-link-token'),false);
  assert.equal(w.document.querySelector('#bank-access-admin').hidden,true);
+});
+test('a stalled feed can repair the existing bank without requesting new access or creating a new Item',async t=>{
+ const connection={id:'saved-bank',institution_name:'Sample Bank',environment:'production',needs_reconnect:false};
+ const {w,calls}=await screen(t,{status:'owner',is_owner:true},[connection],[{id:'saved-bank',bankCheckedAt:'2026-10-01T12:00:00Z',lastFailedAt:'2026-10-02T12:00:00Z'}]);
+ let opened=false;
+ w.Plaid={create:options=>{assert.equal(options.token,'sample-repair-token');return {open:()=>opened=true};}};
+ const button=[...w.document.querySelectorAll('button')].find(b=>b.textContent==='Repair connection');
+ assert.ok(button);button.click();await new Promise(r=>setTimeout(r,10));
+ assert.equal(opened,true);
+ assert.deepEqual(calls.filter(c=>c.action==='reconnect').map(c=>c.body.connection_id),['saved-bank']);
+ assert.equal(calls.some(c=>['create-link-token','exchange-public-token','request-bank-access'].includes(c.action)),false);
 });
 test('owner sees safe request identity and can approve the selected person',async t=>{
  const {w,calls}=await screen(t,{status:'owner',is_owner:true,requests:[{user_id:'person',email:'<img src=x onerror=bad()>',status:'pending'}]});

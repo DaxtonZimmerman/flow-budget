@@ -12,6 +12,16 @@ test('only a later failed bank attempt is delayed, while reconnection takes prio
  const at='2026-10-24T17:00:00Z';assert.equal(bankFeedState({bankCheckedAt:at,lastFailedAt:feed},now).kind,'connected');assert.equal(bankFeedState({bankCheckedAt:feed,lastFailedAt:at},now).kind,'retrying');assert.equal(bankFeedState({bankCheckedAt:at,needsReconnect:true},now).kind,'reconnect');
  assert.equal(bankFeedSummary([], 'reconnect').kind,'reconnect');assert.equal(bankFeedSummary([], 'offline').kind,'offline');assert.equal(bankFeedSummary([], 'error').kind,'retrying');assert.equal(bankFeedSummary([]).kind,'unknown');
 });
+test('a feed stalled for days offers repair without calling an ordinary reporting delay a login failure',()=>{
+ const old='2026-10-20T17:00:00Z',failed='2026-10-21T17:00:00Z';
+ assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed},now).kind,'repair');
+ assert.equal(bankFeedState({bankCheckedAt:old},now).kind,'waiting');
+ assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:old},now).kind,'waiting');
+ assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed,needsReconnect:true},now).kind,'reconnect');
+ assert.equal(bankFeedState({bankCheckedAt:new Date(now-72*3600000).toISOString(),lastFailedAt:feed},now).kind,'retrying');
+ assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed},now).bankAt,'2026-10-20T17:00:00.000Z');
+ assert.equal(bankFeedState({lastFailedAt:failed},now).kind,'retrying');
+});
 test('status snapshots allow only timing and bank labels, and never cross signed-in accounts',()=>{
  const a=app();a.c.rememberBankFeedConnections([connection({access_token:'never-store',transaction_status:{last_successful_update:feed,last_failed_update:null,secret:'private'}})],'dax',now);const raw=a.saved.get('flow_bank_feed:dax');assert.equal(raw.includes('never-store'),false);assert.equal(raw.includes('private'),false);assert.equal(raw.includes('access_token'),false);
  assert.equal(a.c.loadBankFeedStatus('dax').length,1);a.saved.set('flow_user_id','other');assert.equal(a.c.loadBankFeedStatus('dax').length,0);a.c.rememberBankFeedConnections([connection()],'dax',now+1);assert.equal(a.saved.has('flow_bank_feed:other'),false);assert.equal(a.saved.get('flow_bank_feed:dax'),raw);

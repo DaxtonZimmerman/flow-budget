@@ -15,6 +15,9 @@ function bankFeedDate(value, now = Date.now()) {
 function bankFeedState(row, now = Date.now()) {
     const bankAt = bankFeedTime(row.bankCheckedAt, now), failedAt = bankFeedTime(row.lastFailedAt, now);
     if (row.needsReconnect) return {kind:'reconnect', title:'Reconnect needed', bankAt};
+    if (bankAt && failedAt && failedAt > bankAt && now - Date.parse(bankAt) > 72 * 3600000) {
+        return {kind:'repair', title:'Bank updates need attention', bankAt};
+    }
     if (failedAt && (!bankAt || failedAt > bankAt)) return {kind:'retrying', title:'Bank update delayed', bankAt};
     if (!bankAt) return {kind:'unknown', title:'Bank feed timing unavailable', bankAt:null};
     if (now - Date.parse(bankAt) > 24 * 3600000) return {kind:'waiting', title:'Waiting for a bank update', bankAt};
@@ -81,7 +84,7 @@ function bankFeedSummary(rows, phase = '') {
     if (phase === 'waiting') return {kind:'waiting', title:'Bank checks resume after saving'};
     if (phase === 'signin') return {kind:'reconnect', title:'Sign in to resume bank updates'};
     const states = rows.map(row => bankFeedState(row));
-    for (const kind of ['reconnect','retrying','waiting','unknown']) if (states.some(s => s.kind === kind)) return states.find(s => s.kind === kind);
+    for (const kind of ['reconnect','repair','retrying','waiting','unknown']) if (states.some(s => s.kind === kind)) return states.find(s => s.kind === kind);
     const oldest = states.map(s => s.bankAt).filter(Boolean).sort()[0];
     return oldest ? {kind:'connected', title:'Bank feed checked ' + bankFeedDate(oldest)} : {kind:'unknown', title:'Bank feed timing unavailable'};
 }
@@ -109,6 +112,10 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') (function 
             }
             card.append(dl);
             if (state.kind==='reconnect') { const a=node('a','inline-link','Reconnect bank');a.href='account.html#bank-connections';card.append(a); }
+            else if (state.kind==='repair') {
+                card.append(node('p','bank-feed-note','Updates have been paused for several days. Open Bank connections and choose Repair connection.'));
+                const repair=node('a','inline-link','Open bank connections');repair.href='account.html#bank-connections';card.append(repair);
+            }
             else if (state.kind==='retrying') card.append(node('p','bank-feed-note','The bank feed’s latest attempt failed. It will retry automatically.'));
             content.append(card);
         }
