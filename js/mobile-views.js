@@ -14,10 +14,6 @@
         const map = flowMoneyMap(e); if (!map || !map.parts.some(part => part.cents > 0)) return '';
         return '<div class="money-map' + (compact ? ' money-map-compact' : '') + '"><div class="money-map-track" aria-hidden="true">' + map.parts.filter(part => part.cents > 0).map(part => '<span style="--part-color:' + part.color + ';flex-grow:' + part.cents + '"></span>').join('') + '</div><div class="money-map-legend">' + map.parts.filter(part => part.cents > 0).map(part => action('<span class="map-dot" style="--part-color:' + part.color + '"></span><span>' + part.label + '<strong>' + money(part.cents) + '</strong></span>', 'breakdown', 'data-map-part="' + part.key + '" aria-label="' + esc(part.label + ': ' + money(part.cents) + '. See calculation') + '"', 'map-part')).join('') + '</div></div>';
     }
-    function decorateHero(html, e, days) {
-        const pace = e.ready && e.leftCents >= 0 && days > 0 ? `<p class="mobile-daily-pace mobile-only"><strong>${money(Math.floor(e.leftCents / days))}/day</strong><span>flexible money</span></p>` : '';
-        return html.replace('<h3 class="home-amount">', action(icon('info'), 'breakdown', 'aria-label="How your estimate is calculated"', 'mobile-hero-info mobile-only') + '<h3 class="home-amount">').replace('</section>', pace + '</section>');
-    }
     function plan(p, e, source, recovery) {
         const lines = e.ready ? `<dl class="mobile-plan-math"><div><dt>Available money</dt><dd>${money(e.balanceCents)}</dd></div>${[
             ['Bills before payday',e.billsCents],['Everyday spending',e.essentialsCents],['Your cushion',e.cushionCents],
@@ -43,5 +39,5 @@
         const status = row?.needsAttention ? 'Needs a check' : row?.status === 'pending' ? 'Payment processing' : row?.paid ? 'Last cycle paid' : b.next ? 'Upcoming' : 'Completed';
         return action(`<span class="mobile-row-icon">${icon(row?.needsAttention ? 'circle-alert' : 'receipt')}</span><span class="mobile-row-copy"><strong>${esc(b.name)}</strong><small>${b.next ? date(b.next.dueDate) + ' · ' : ''}${status}</small></span><strong>${money(b.next?.amountCents ?? row?.amountCents ?? b.amountCents)}</strong>${icon('chevron-right')}`, check ? 'review-bill' : 'bill', `data-id="${esc(b.id)}"${check ? ` data-date="${esc(row.dueDate)}"` : ''}`, 'mobile-bill-row mobile-list-row mobile-only');
     }
-    window.FlowMobileViews = { billHighlight, decorateHero, plan, billsSummary, billRow, moneyMap };
+    window.FlowMobileViews = { billHighlight, plan, billsSummary, billRow, moneyMap };
 })();

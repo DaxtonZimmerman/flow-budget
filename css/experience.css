@@ -316,18 +316,49 @@ body[data-page=activity] .bank-sync-banner:not([hidden]){display:block;margin:0 
     font:inherit; font-size:.8rem; text-align:left; cursor:pointer;
 }
 .home-feed-link svg { width:16px; height:16px; flex:none; }
-.home-goal-card {
-    display:grid; gap:12px; width:100%; padding:16px; text-align:left; font:inherit;
-    color:#214c38; border:1px solid #dae6cf; border-radius:16px; background:#f2f7eb; cursor:pointer;
+.home-hero.home-spend-card {
+    color:#163d2c; background:linear-gradient(118deg,#dcecc7,#f0f6e4);
+    border:1px solid #c9dbb6; border-radius:25px;
 }
-.home-goal-card:hover { background:#eaf3e1; }
-.home-goal-name, .home-goal-caption { display:flex; align-items:center; gap:8px; }
-.home-goal-name { font-weight:700; overflow-wrap:anywhere; }
-.home-goal-name svg { width:17px; height:17px; flex:none; }
-.home-goal-name svg:last-child, .home-goal-caption strong { margin-left:auto; }
-.home-goal-value { font-size:clamp(1.35rem, 4vw, 1.8rem); font-weight:700; }
-.home-goal-value small, .home-goal-caption { font-size:.8rem; color:#486447; }
-.home-goal-card progress { width:100%; height:8px; accent-color:#3d724c; }
+.home-spend-card .home-hero-period {
+    padding:0; color:#325740; font-size:.83rem; font-weight:650; flex-wrap:wrap;
+}
+.home-countdown {
+    margin-left:auto; color:#284c36; background:#ffffffa6; padding:5px 9px;
+    border-radius:999px; font-size:.75rem;
+}
+.home-spend-card #home-money-title { margin:18px 0 2px; font-size:1rem; color:#305741; }
+.home-hero.home-spend-card .home-amount {
+    margin:0; font-size:clamp(2.1rem,11vw,4rem); letter-spacing:-.065em;
+    font-weight:680; line-height:1.12;
+}
+.home-spend-card .home-hero-actions { margin-top:18px; }
+.home-spend-card .home-hero-meta { justify-content:flex-start; flex-wrap:wrap; margin:9px 0 -4px; }
+.home-spend-card .home-source-button,
+.home-spend-card .home-calculation-button {
+    min-height:44px; padding:6px 0; margin:0; border:0; background:none; color:#305741;
+    font:inherit; font-size:.77rem; font-weight:640; text-decoration:underline;
+    text-underline-offset:4px; cursor:pointer;
+}
+.home-spend-card .home-feed-link { margin-top:12px; background:#fff4db; color:#634620; }
+.home-glance { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.home-glance-card {
+    display:flex; flex-direction:column; align-items:stretch; gap:7px; min-width:0;
+    min-height:128px; padding:14px; text-align:left; font:inherit; color:#193d2e;
+    border:1px solid #d9e4ce; border-radius:18px; background:#fff; text-decoration:none; cursor:pointer;
+}
+.home-glance-goal { background:#e9f1de; }
+.home-glance-card:hover { border-color:#8ba885; }
+.home-glance-card:focus-visible, .home-calculation-button:focus-visible {
+    outline:2px solid #397851; outline-offset:2px;
+}
+.home-glance-label { display:flex; align-items:center; gap:5px; font-size:.75rem; color:#416749; }
+.home-glance-label svg { width:15px; height:15px; flex:none; }
+.home-glance-label svg:last-child { margin-left:auto; }
+.home-glance-card strong { font-size:1.05rem; line-height:1.25; overflow-wrap:anywhere; }
+.home-glance-card small { color:#435e4b; font-size:.78rem; overflow-wrap:anywhere; }
+.home-glance-card progress { width:100%; height:7px; margin-top:auto; accent-color:#3d724c; }
+.home-goals-link { grid-column:2; justify-self:end; }
 .app-redesign .home-activity-fold > summary {
     display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:12px;
     padding:12px 18px; border-radius:14px; background:#fff; color:#214c38; font-weight:650; cursor:pointer;
@@ -335,9 +366,17 @@ body[data-page=activity] .bank-sync-banner:not([hidden]){display:block;margin:0 
 .home-activity-fold > summary svg { width:17px; height:17px; }
 .home-activity-fold[open] > summary svg { transform:rotate(180deg); }
 .app-redesign .home-activity-fold:not([open]) > section { display:none!important; }
-@media(max-width:736px) {
-    .home-payday-path { order:1; }
-    .home-goal { order:2; }
+@media(max-width:768px) {
+    .home-glance { order:1; }
+    .home-payday-path { order:2; }
     .home-next, .home-everyday { order:3; }
     .home-highlights { order:5; }
+    .home-hero.home-spend-card { padding:19px; }
+    .home-spend-card .home-hero-actions { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:8px; }
+    .home-spend-card .home-hero-actions:has(>:only-child) { grid-template-columns:1fr; }
+    .home-spend-card .home-hero-actions > * { min-height:44px; padding:9px; font-size:.8rem; }
+}
+@media(max-width:350px) {
+    .home-glance-card { padding:10px; }
+    .home-glance-card strong { font-size:.95rem; }
 }

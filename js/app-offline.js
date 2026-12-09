@@ -90,6 +90,7 @@
                 else if (registration.waiting || pendingWorker?.state === 'installed') report();
             }, 2000);
             setInterval(checkForUpdate, 5 * 60 * 1000);
+            void checkForUpdate();
         } catch (_) { /* The online app still works when an offline shell cannot be prepared. */ }
     });
     window.addEventListener('online', () => { banner(); checkForUpdate(); });
