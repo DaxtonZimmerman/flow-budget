@@ -59,8 +59,9 @@ async function bankRequest(action, values = {}) {
 
 
 function showBankSyncStatus(phase, message) {
+    const phaseChanged = bankSyncState.phase !== phase;
     bankSyncState = { phase, message };
-    window.FlowBankFeed?.render();
+    if (phaseChanged) document.dispatchEvent(new Event('flow-bank-status-updated'));
     if (!document.body) return;
     let panel = document.querySelector('#flow-bank-sync');
     const owner = flowStorage.getItem('flow_user_id');

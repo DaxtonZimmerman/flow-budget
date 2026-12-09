@@ -15,10 +15,8 @@ function bankFeedDate(value, now = Date.now()) {
 function bankFeedState(row, now = Date.now()) {
     const bankAt = bankFeedTime(row.bankCheckedAt, now), failedAt = bankFeedTime(row.lastFailedAt, now);
     if (row.needsReconnect) return {kind:'reconnect', title:'Reconnect needed', bankAt};
-    if (bankAt && failedAt && failedAt > bankAt && now - Date.parse(bankAt) > 72 * 3600000) {
-        return {kind:'repair', title:'Bank updates need attention', bankAt};
-    }
-    if (failedAt && (!bankAt || failedAt > bankAt)) return {kind:'retrying', title:'Bank update delayed', bankAt};
+    // Plaid's transaction timestamps describe the feed, not the bank login.
+    if (failedAt && (!bankAt || failedAt > bankAt)) return {kind:'delayed', title:'Bank transactions delayed', bankAt};
     if (!bankAt) return {kind:'unknown', title:'Bank feed timing unavailable', bankAt:null};
     if (now - Date.parse(bankAt) > 24 * 3600000) return {kind:'waiting', title:'Waiting for a bank update', bankAt};
     return {kind:'connected', title:'Bank feed checked ' + bankFeedDate(bankAt, now), bankAt};
@@ -77,14 +75,16 @@ function forgetBankFeedConnection(connectionId, owner) {
 }
 function bankFeedSummary(rows, phase = '') {
     if (phase === 'recovery') return {kind:'waiting', title:'Bank updates paused during recovery'};
-    if (phase === 'checking') return {kind:'checking', title:'Checking for bank updates…'};
-    if (phase === 'error') return {kind:'retrying', title:'Couldn’t check · retrying automatically'};
     if (phase === 'offline') return {kind:'offline', title:'Offline · updates will resume'};
-    if (phase === 'reconnect') return {kind:'reconnect', title:'Reconnect your bank'};
     if (phase === 'waiting') return {kind:'waiting', title:'Bank checks resume after saving'};
     if (phase === 'signin') return {kind:'reconnect', title:'Sign in to resume bank updates'};
     const states = rows.map(row => bankFeedState(row));
-    for (const kind of ['reconnect','repair','retrying','waiting','unknown']) if (states.some(s => s.kind === kind)) return states.find(s => s.kind === kind);
+    if (phase === 'reconnect' || states.some(state => state.kind === 'reconnect')) return {kind:'reconnect', title:'Reconnect your bank'};
+    if (phase === 'error') return {kind:'retrying', title:'Couldn’t check · retrying automatically'};
+    const delay = states.find(state => state.kind === 'delayed');
+    if (delay) return delay;
+    if (phase === 'checking') return {kind:'checking', title:'Checking for bank updates…'};
+    for (const kind of ['waiting','unknown']) if (states.some(state => state.kind === kind)) return states.find(state => state.kind === kind);
     const oldest = states.map(s => s.bankAt).filter(Boolean).sort()[0];
     return oldest ? {kind:'connected', title:'Bank feed checked ' + bankFeedDate(oldest)} : {kind:'unknown', title:'Bank feed timing unavailable'};
 }
@@ -107,7 +107,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') (function 
         for (const row of rows) {
             const state=bankFeedState(row), card=node('section','bank-feed-bank'), dl=node('dl');
             card.append(node('strong','',row.name));
-            for (const [label,value] of [['Bank feed checked',row.bankCheckedAt],['Flow checked',row.flowCheckedAt]]) {
+            for (const [label,value] of [['Last successful bank check',row.bankCheckedAt],['Flow last checked',row.flowCheckedAt]]) {
                 const pair=node('div');pair.append(node('dt','',label),node('dd','',bankFeedDate(value)));dl.append(pair);
             }
             card.append(dl);
@@ -115,14 +115,10 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') (function 
                 card.append(node('p','bank-feed-note','Your bank needs you to sign in again to resume updates. Your past transactions stay in Flow.'));
                 const reconnect=node('a','back-button','Reconnect bank');reconnect.href='account.html#bank-connections';card.append(reconnect);
             }
-            else if (state.kind==='repair') {
-                card.append(node('p','bank-feed-note','This bank hasn’t sent updates in several days. Choose Repair connection to check your existing connection.'));
-                const repair=node('a','back-button','Open bank connections');repair.href='account.html#bank-connections';card.append(repair);
-            }
-            else if (state.kind==='retrying') card.append(node('p','bank-feed-note','The bank feed’s latest attempt failed. It will retry automatically.'));
+            else if (state.kind==='delayed') card.append(node('p','detail-help','You’re still connected. Flow will import new transactions when the bank feed updates.'));
             content.append(card);
         }
-        const help=node('details','setup-extra');help.open=Boolean(helpWasOpen);help.append(node('summary','','About these times'),node('p','','“Bank feed checked” is Plaid’s last successful connection to your bank for transactions, even if no new payments were found. “Flow checked” is when this device asked for available data. Neither is a live balance date.'),node('p','','Some banks don’t share pending holds. Flow displays them when supplied and updates them when they post.'));
+        const help=node('details','setup-extra');help.open=Boolean(helpWasOpen);help.append(node('summary','','About these times'),node('p','','“Last successful bank check” is when Plaid last reached your bank for transactions. “Flow last checked” is when Flow asked Plaid for available data.'),node('p','','Some banks send payments only after they post.'));
         content.append(help);
         const footer=node('div','bank-feed-actions'), check=node('button','back-button','Check available updates');check.type='button';check.disabled=phase==='checking';
         check.addEventListener('click',async()=>{check.disabled=true;check.textContent='Checking…';try{await checkBanksOnReturn(true);}catch(_){/* The existing automatic retry remains active. */}finally{if(dialog?.open&&dialogOwner===flowStorage.getItem('flow_user_id')){render();if(document.activeElement===document.body||document.activeElement===dialog)dialog.querySelector('.bank-feed-actions button')?.focus({preventScroll:true});}}});

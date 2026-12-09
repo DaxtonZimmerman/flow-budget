@@ -350,7 +350,8 @@ html body.app-redesign .home-hero.home-spend-card .home-source-button,
     font:inherit; font-size:.77rem; font-weight:640; text-decoration:underline;
     text-underline-offset:4px; cursor:pointer;
 }
-.home-spend-card .home-feed-link { margin-top:12px; background:#fff4db; color:#634620; }
+.home-spend-card .home-feed-link { margin-top:12px; background:#ffffffb0; color:#325740; }
+.home-spend-card .home-feed-link[data-feed-kind="reconnect"] { background:#fff4db; color:#634620; }
 .home-glance { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .home-glance-card {
     display:flex; flex-direction:column; align-items:stretch; gap:7px; min-width:0;

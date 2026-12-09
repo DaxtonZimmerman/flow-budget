@@ -159,11 +159,11 @@ async function showBankConnections() {
                 }
             });
 
-            if (connection.needs_reconnect || (feed && bankFeedState(feed).kind === 'repair')) {
+            if (connection.needs_reconnect) {
                 const reconnectButton = document.createElement("button");
                 reconnectButton.type = "button";
                 reconnectButton.className = "save-button";
-                reconnectButton.textContent = connection.needs_reconnect ? "Reconnect" : "Repair connection";
+                reconnectButton.textContent = "Reconnect";
 
                 reconnectButton.addEventListener("click", async function() {
                     reconnectButton.disabled = true;
@@ -192,7 +192,7 @@ async function showBankConnections() {
                                     const refreshedState = refreshedFeed && bankFeedState(refreshedFeed);
                                     bankMessage.textContent = refreshedState?.kind === 'connected'
                                         ? 'Bank sign-in updated. Available transactions are synced.'
-                                        : 'Bank sign-in updated. Waiting for the bank’s next transaction update.';
+                                        : 'Bank sign-in updated. Flow will keep checking for new transactions.';
                                 } catch (error) {
                                     bankMessage.textContent = error.message;
                                     reconnectButton.disabled = false;

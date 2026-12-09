@@ -9,18 +9,21 @@ test('bank timing stays dated even when Flow checks now; missing and future valu
  assert.equal(bankFeedState({bankCheckedAt:feed,flowCheckedAt:new Date(now).toISOString()},now).kind,'waiting');assert.equal(bankFeedState({flowCheckedAt:new Date(now).toISOString()},now).kind,'unknown');assert.equal(bankFeedDate(new Date(now).toISOString(),now).startsWith('Today,'),true);assert.equal(bankFeedDate(null,now),'Not supplied');
 });
 test('only a later failed bank attempt is delayed, while reconnection takes priority',()=>{
- const at='2026-10-24T17:00:00Z';assert.equal(bankFeedState({bankCheckedAt:at,lastFailedAt:feed},now).kind,'connected');assert.equal(bankFeedState({bankCheckedAt:feed,lastFailedAt:at},now).kind,'retrying');assert.equal(bankFeedState({bankCheckedAt:at,needsReconnect:true},now).kind,'reconnect');
+ const at='2026-10-24T17:00:00Z';assert.equal(bankFeedState({bankCheckedAt:at,lastFailedAt:feed},now).kind,'connected');assert.equal(bankFeedState({bankCheckedAt:feed,lastFailedAt:at},now).kind,'delayed');assert.equal(bankFeedState({bankCheckedAt:at,needsReconnect:true},now).kind,'reconnect');
  assert.equal(bankFeedSummary([], 'reconnect').kind,'reconnect');assert.equal(bankFeedSummary([], 'offline').kind,'offline');assert.equal(bankFeedSummary([], 'error').kind,'retrying');assert.equal(bankFeedSummary([]).kind,'unknown');
 });
-test('a feed stalled for days offers repair without calling an ordinary reporting delay a login failure',()=>{
+test('an old failed feed stays delayed through background checks and a verified reconnect takes precedence',()=>{
  const old='2026-10-20T17:00:00Z',failed='2026-10-21T17:00:00Z';
- assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed},now).kind,'repair');
+ const row={bankCheckedAt:old,lastFailedAt:failed};
+ assert.equal(bankFeedState(row,now).kind,'delayed');
+ assert.equal(bankFeedSummary([row],'checking').title,'Bank transactions delayed');
+ assert.equal(bankFeedSummary([{...row,needsReconnect:true}],'checking').title,'Reconnect your bank');
  assert.equal(bankFeedState({bankCheckedAt:old},now).kind,'waiting');
  assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:old},now).kind,'waiting');
  assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed,needsReconnect:true},now).kind,'reconnect');
- assert.equal(bankFeedState({bankCheckedAt:new Date(now-72*3600000).toISOString(),lastFailedAt:feed},now).kind,'retrying');
+ assert.equal(bankFeedState({bankCheckedAt:new Date(now-72*3600000).toISOString(),lastFailedAt:feed},now).kind,'delayed');
  assert.equal(bankFeedState({bankCheckedAt:old,lastFailedAt:failed},now).bankAt,'2026-10-20T17:00:00.000Z');
- assert.equal(bankFeedState({lastFailedAt:failed},now).kind,'retrying');
+ assert.equal(bankFeedState({lastFailedAt:failed},now).kind,'delayed');
 });
 test('status snapshots allow only timing and bank labels, and never cross signed-in accounts',()=>{
  const a=app();a.c.rememberBankFeedConnections([connection({access_token:'never-store',transaction_status:{last_successful_update:feed,last_failed_update:null,secret:'private'}})],'dax',now);const raw=a.saved.get('flow_bank_feed:dax');assert.equal(raw.includes('never-store'),false);assert.equal(raw.includes('private'),false);assert.equal(raw.includes('access_token'),false);

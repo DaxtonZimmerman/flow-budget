@@ -29,12 +29,21 @@ test('request first, pending disables Link, no bank credentials or Plaid opened'
  assert.equal(calls.some(c=>c.action==='create-link-token'),false);
  assert.equal(w.document.querySelector('#bank-access-admin').hidden,true);
 });
-test('a stalled feed can repair the existing bank without requesting new access or creating a new Item',async t=>{
+test('a stalled transaction feed still allows sync without prompting another bank sign-in',async t=>{
  const connection={id:'saved-bank',institution_name:'Sample Bank',environment:'production',needs_reconnect:false};
  const {w,calls}=await screen(t,{status:'owner',is_owner:true},[connection],[{id:'saved-bank',bankCheckedAt:'2026-10-01T12:00:00Z',lastFailedAt:'2026-10-02T12:00:00Z'}]);
+ const bank=w.document.querySelector('#connected-banks');
+ assert.match(bank.textContent,/Bank transactions delayed/);
+ assert.doesNotMatch(bank.textContent,/Repair connection|Reconnect/);
+ assert.equal([...bank.querySelectorAll('button')].find(b=>b.textContent==='Sync').disabled,false);
+ assert.equal(calls.some(c=>c.action==='reconnect'),false);
+});
+test('a confirmed bank login requirement opens the existing connection without creating a new Item',async t=>{
+ const connection={id:'saved-bank',institution_name:'Sample Bank',environment:'production',needs_reconnect:true};
+ const {w,calls}=await screen(t,{status:'owner',is_owner:true},[connection],[{id:'saved-bank',needsReconnect:true}]);
  let opened=false;
  w.Plaid={create:options=>{assert.equal(options.token,'sample-repair-token');return {open:()=>opened=true};}};
- const button=[...w.document.querySelectorAll('button')].find(b=>b.textContent==='Repair connection');
+ const button=[...w.document.querySelectorAll('button')].find(b=>b.textContent==='Reconnect');
  assert.ok(button);button.click();await new Promise(r=>setTimeout(r,10));
  assert.equal(opened,true);
  assert.deepEqual(calls.filter(c=>c.action==='reconnect').map(c=>c.body.connection_id),['saved-bank']);

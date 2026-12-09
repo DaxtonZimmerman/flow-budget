@@ -205,7 +205,7 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
     function homeFeedNote() {
         const feed = homeBankFeed();
         if (!feed || ['connected', 'checking', 'unknown'].includes(feed.kind)) return '';
-        return '<button type="button" class="home-feed-link" data-bank-feed-open>' + icon('clock-3') + ' ' + esc(feed.title) + ' ' + icon('chevron-right') + '</button>';
+        return '<button type="button" class="home-feed-link" data-feed-kind="' + feed.kind + '" data-bank-feed-open>' + icon('clock-3') + ' ' + esc(feed.title) + ' ' + icon('chevron-right') + '</button>';
     }
     function glanceTile(label, symbol, name, detail, progress = '') {
         return `<span class="home-glance-label">${icon(symbol)} ${label} ${icon('chevron-right')}</span><strong>${esc(name)}</strong><small>${esc(detail)}</small>${progress}`;
