@@ -65,19 +65,25 @@ function showBankSyncStatus(phase, message) {
     if (!document.body) return;
     let panel = document.querySelector('#flow-bank-sync');
     const owner = flowStorage.getItem('flow_user_id');
-    if (!owner || !getFlowClient()) { if (panel) panel.hidden = true; return; }
+    if (document.body.dataset.page !== 'activity' || !owner || !getFlowClient()) {
+        if (panel) panel.hidden = true;
+        return;
+    }
+    const summary = bankFeedSummary(loadBankFeedStatus(owner), phase);
+    if (phase === 'none' || !bankFeedNeedsAction(summary)) {
+        if (panel) panel.hidden = true;
+        return;
+    }
     if (!panel) {
         const main = document.querySelector('.main'); if (!main) return;
         panel = document.createElement('section'); panel.id = 'flow-bank-sync'; panel.className = 'bank-sync-banner';
         panel.innerHTML = '<button type="button" class="bank-feed-summary" data-bank-feed-open aria-label="Bank update details"><span class="bank-feed-dot" aria-hidden="true"></span><span id="flow-bank-sync-status" role="status" aria-live="polite"></span><span aria-hidden="true">›</span></button>';
         const toolbar = main.querySelector('.app-toolbar'); if (toolbar) toolbar.after(panel); else main.prepend(panel);
     }
-    panel.hidden = phase === 'none'; panel.dataset.phase = phase;
-    const rows=typeof loadBankFeedStatus==='function'?loadBankFeedStatus(owner):[];
-    const summary=typeof bankFeedSummary==='function'?bankFeedSummary(rows,phase,loadBankTransactionDates()):null;
-    panel.querySelector('#flow-bank-sync-status').textContent = summary?.title || message;
-    panel.querySelector('#flow-bank-sync-status').setAttribute('aria-live',['error','reconnect','signin'].includes(phase)?'polite':'off');
-    panel.dataset.feedKind=summary?.kind || phase;
+    panel.hidden = false;
+    panel.dataset.phase = phase;
+    panel.querySelector('#flow-bank-sync-status').textContent = summary.title;
+    panel.dataset.feedKind = summary.kind;
 }
 function validBankCheckTime(value) {
     const time = Number(value); return Number.isFinite(time) && time > 0 && time <= Date.now() + 5000 ? time : 0;

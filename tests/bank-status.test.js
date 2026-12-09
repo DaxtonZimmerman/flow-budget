@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const {bankFeedTime,bankFeedDate,bankFeedState,bankFeedSummary}=require('../js/bank-status.js');
+const {bankFeedTime,bankFeedDate,bankFeedState,bankFeedSummary,bankFeedNeedsAction}=require('../js/bank-status.js');
 const now=Date.parse('2026-10-24T18:00:00Z'),feed='2026-10-23T17:00:00.000Z';
 function app(){const saved=new Map([['flow_user_id','dax']]),events=[];let clock=now,blocked=false;class Clock extends Date{constructor(...v){super(...(v.length?v:[clock]));}static now(){return clock;}}
  const c=vm.createContext({Date:Clock,Event,flowStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(blocked)throw Error('full');saved.set(k,v);}},document:{addEventListener:()=>{},dispatchEvent:e=>events.push(e.type)},window:{addEventListener:()=>{}}});for(const file of ['planning-data','bank-status'])vm.runInContext(fs.readFileSync(__dirname+'/../js/'+file+'.js','utf8'),c);return {c,saved,events,block:()=>blocked=true,advance:n=>clock+=n};}
@@ -56,4 +56,13 @@ test('recent posted transactions can explain an old Plaid timestamp without clea
  assert.equal(c.bankFeedSummary([stale,{...stale,id:'different-bank'}],'ready',dates).kind,'delayed');
  assert.equal(c.bankFeedSummary([stale],'ready',dates,now+5*86400000).kind,'delayed');
  assert.equal(stale.bankCheckedAt,'2026-09-08T18:00:00Z');
+});
+test('only bank login and recovery states require a notice outside Account',()=>{
+ for(const kind of ['connected','activity','checking','delayed','waiting','unknown','retrying','offline']) {
+  assert.equal(bankFeedNeedsAction({kind}),false,kind);
+ }
+ assert.equal(bankFeedNeedsAction(null),false);
+ for(const phase of ['reconnect','recovery','signin']) {
+  assert.equal(bankFeedNeedsAction(bankFeedSummary([],phase)),true,phase);
+ }
 });

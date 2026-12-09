@@ -196,7 +196,9 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
         const ids = new Set(accounts.filter(a => p.selectedAccountIds.includes(a.id)).map(a => a.bankConnectionId));
         const selected = ids.size ? rows.filter(row => ids.has(row.id)) : rows;
         const phase = typeof bankSyncState !== 'undefined' ? bankSyncState.phase : '';
-        return selected.length ? bankFeedSummary(selected, phase, bankTransactionDates(transactions)) : null;
+        return selected.length || phase === 'recovery' || phase === 'signin'
+            ? bankFeedSummary(selected, phase, bankTransactionDates(transactions))
+            : null;
     }
     function sourceFeedMarkup() {
         const feed = homeBankFeed();
@@ -204,7 +206,7 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
     }
     function homeFeedNote() {
         const feed = homeBankFeed();
-        if (!feed || ['connected', 'checking', 'unknown'].includes(feed.kind)) return '';
+        if (!bankFeedNeedsAction(feed)) return '';
         return '<button type="button" class="home-feed-link" data-feed-kind="' + feed.kind + '" data-bank-feed-open>' + icon('clock-3') + ' ' + esc(feed.title) + ' ' + icon('chevron-right') + '</button>';
     }
     function glanceTile(label, symbol, name, detail, progress = '') {

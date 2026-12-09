@@ -101,7 +101,7 @@ function forgetBankFeedConnection(connectionId, owner) {
     writeBankFeedStatus(owner, loadBankFeedStatus(owner).filter(row => row.id !== connectionId));
 }
 function bankFeedSummary(rows, phase = '', transactionDates = new Map(), now = Date.now()) {
-    if (phase === 'recovery') return {kind:'waiting', title:'Bank updates paused during recovery'};
+    if (phase === 'recovery') return {kind:'recovery', title:'Finish restoring bank updates'};
     if (phase === 'offline') return {kind:'offline', title:'Offline · updates will resume'};
     if (phase === 'waiting') return {kind:'waiting', title:'Bank checks resume after saving'};
     if (phase === 'signin') return {kind:'reconnect', title:'Sign in to resume bank updates'};
@@ -119,7 +119,11 @@ function bankFeedSummary(rows, phase = '', transactionDates = new Map(), now = D
     return oldest ? {kind:'connected', title:'Bank feed checked ' + bankFeedDate(oldest, now)} : {kind:'unknown', title:'Bank feed timing unavailable'};
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = {bankFeedTime,bankFeedDate,bankFeedState,bankFeedSummary};
+function bankFeedNeedsAction(summary) {
+    return summary?.kind === 'reconnect' || summary?.kind === 'recovery';
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = {bankFeedTime,bankFeedDate,bankFeedState,bankFeedSummary,bankFeedNeedsAction};
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') (function () {
     let dialog, invoker, dialogOwner;
@@ -156,9 +160,19 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') (function 
         }
         const help=node('details','setup-extra');help.open=Boolean(helpWasOpen);help.append(node('summary','','Why can these dates differ?'),node('p','','Flow can have transactions dated after the last successful check Plaid reports. The latest transaction date shows what’s in Flow. Other transactions may still be on the way.'));
         content.append(help);
+        const addAction = (label, href) => {
+            const link = node('a','back-button',label);
+            link.href = href;
+            content.append(link);
+        };
+        if (phase === 'recovery') addAction('Open bank connections','account.html#bank-connections');
+        if (phase === 'signin') addAction('Open Account','account.html');
         const footer=node('div','bank-feed-actions'), check=node('button','back-button','Check available updates');check.type='button';check.disabled=phase==='checking';
         check.addEventListener('click',async()=>{check.disabled=true;check.textContent='Checking…';try{await checkBanksOnReturn(true);}catch(_){/* The existing automatic retry remains active. */}finally{if(dialog?.open&&dialogOwner===flowStorage.getItem('flow_user_id')){render();if(document.activeElement===document.body||document.activeElement===dialog)dialog.querySelector('.bank-feed-actions button')?.focus({preventScroll:true});}}});
-        footer.append(node('span','','Checks run automatically'),check);content.append(footer);
+        if (!bankFeedNeedsAction(summary)) {
+            footer.append(node('span','','Flow checks what Plaid has available. Your bank’s refresh runs separately.'),check);
+            content.append(footer);
+        }
         const active=document.activeElement,helpFocus=oldHelp?.contains(active),checkFocus=active?.closest('.bank-feed-actions');
         dialog.querySelector('.bank-feed-content')?.remove();dialog.append(content);dialog.scrollTop=previousScroll;
         if(helpFocus)help.querySelector('summary').focus({preventScroll:true});else if(checkFocus&&!check.disabled)check.focus({preventScroll:true});
