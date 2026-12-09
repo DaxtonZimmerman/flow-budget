@@ -333,8 +333,18 @@ body[data-page=activity] .bank-sync-banner:not([hidden]){display:block;margin:0 
     font-weight:680; line-height:1.12;
 }
 .home-spend-card .home-hero-actions { margin-top:18px; }
+html body.app-redesign .home-hero.home-spend-card .home-primary {
+    color:#fff; background:var(--flow-control-primary); border-color:var(--flow-control-primary);
+}
+html body.app-redesign .home-hero.home-spend-card .home-primary:hover {
+    background:var(--flow-control-primary-hover); border-color:var(--flow-control-primary-hover);
+}
+html body.app-redesign .home-spend-card .home-paid-button {
+    padding:9px; gap:5px; font-size:.82rem; text-decoration:none;
+}
+.home-spend-card .home-paid-button svg { width:15px; height:15px; flex:none; }
 .home-spend-card .home-hero-meta { justify-content:flex-start; flex-wrap:wrap; margin:9px 0 -4px; }
-.home-spend-card .home-source-button,
+html body.app-redesign .home-hero.home-spend-card .home-source-button,
 .home-spend-card .home-calculation-button {
     min-height:44px; padding:6px 0; margin:0; border:0; background:none; color:#305741;
     font:inherit; font-size:.77rem; font-weight:640; text-decoration:underline;
