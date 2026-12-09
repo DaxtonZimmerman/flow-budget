@@ -111,10 +111,13 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') (function 
                 const pair=node('div');pair.append(node('dt','',label),node('dd','',bankFeedDate(value)));dl.append(pair);
             }
             card.append(dl);
-            if (state.kind==='reconnect') { const a=node('a','inline-link','Reconnect bank');a.href='account.html#bank-connections';card.append(a); }
+            if (state.kind==='reconnect') {
+                card.append(node('p','bank-feed-note','Your bank needs you to sign in again to resume updates. Your past transactions stay in Flow.'));
+                const reconnect=node('a','back-button','Reconnect bank');reconnect.href='account.html#bank-connections';card.append(reconnect);
+            }
             else if (state.kind==='repair') {
-                card.append(node('p','bank-feed-note','Updates have been paused for several days. Open Bank connections and choose Repair connection.'));
-                const repair=node('a','inline-link','Open bank connections');repair.href='account.html#bank-connections';card.append(repair);
+                card.append(node('p','bank-feed-note','This bank hasn’t sent updates in several days. Choose Repair connection to check your existing connection.'));
+                const repair=node('a','back-button','Open bank connections');repair.href='account.html#bank-connections';card.append(repair);
             }
             else if (state.kind==='retrying') card.append(node('p','bank-feed-note','The bank feed’s latest attempt failed. It will retry automatically.'));
             content.append(card);

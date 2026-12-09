@@ -51,9 +51,10 @@ export function MonthlyBuilder({ month, onClose }) {
     return {
       ...row,
       defaultPick,
-      value: edits[row.category] ??
-        asInput(row.existingCents ?? row.suggestedCents ?? row.exampleCents),
-      picked: picks[row.category] ?? defaultPick,
+      value: Object.hasOwn(edits, row.category)
+        ? edits[row.category]
+        : asInput(row.existingCents ?? row.suggestedCents ?? row.exampleCents),
+      picked: Object.hasOwn(picks, row.category) ? picks[row.category] : defaultPick,
     };
   }).sort((a, b) => Number(b.defaultPick) - Number(a.defaultPick));
   const categoriesWithPurchases = new Set(model.purchases.map((row) => row.category));
