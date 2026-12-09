@@ -196,7 +196,7 @@ var flowStorage = typeof flowStorage !== 'undefined' ? flowStorage : (typeof loc
         const ids = new Set(accounts.filter(a => p.selectedAccountIds.includes(a.id)).map(a => a.bankConnectionId));
         const selected = ids.size ? rows.filter(row => ids.has(row.id)) : rows;
         const phase = typeof bankSyncState !== 'undefined' ? bankSyncState.phase : '';
-        return selected.length ? bankFeedSummary(selected, phase) : null;
+        return selected.length ? bankFeedSummary(selected, phase, bankTransactionDates(transactions)) : null;
     }
     function sourceFeedMarkup() {
         const feed = homeBankFeed();

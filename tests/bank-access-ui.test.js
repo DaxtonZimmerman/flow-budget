@@ -6,6 +6,7 @@ async function screen(t,state={status:'none',is_owner:false},connections=[],feed
  w.getFlowClient=()=>({auth:{getUser:async()=>({data:{user:{id:'signed-in-user'}}})}});
  const calls=[];let current=state;
  w.loadBankFeedStatus=()=>feed;
+ w.loadBankTransactionDates=()=>new Map();
  w.bankFeedState=require('../js/bank-status.js').bankFeedState;
  w.bankRequest=async(action,body)=>{
   calls.push({action,body});

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {bankFeedTime,bankFeedDate,bankFeedState,bankFeedSummary}=require('../js/bank-status.js');
 const now=Date.parse('2026-10-24T18:00:00Z'),feed='2026-10-23T17:00:00.000Z';
 function app(){const saved=new Map([['flow_user_id','dax']]),events=[];let clock=now,blocked=false;class Clock extends Date{constructor(...v){super(...(v.length?v:[clock]));}static now(){return clock;}}
- const c=vm.createContext({Date:Clock,Event,flowStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(blocked)throw Error('full');saved.set(k,v);}},document:{addEventListener:()=>{},dispatchEvent:e=>events.push(e.type)},window:{addEventListener:()=>{}}});vm.runInContext(fs.readFileSync(__dirname+'/../js/bank-status.js','utf8'),c);return {c,saved,events,block:()=>blocked=true,advance:n=>clock+=n};}
+ const c=vm.createContext({Date:Clock,Event,flowStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(blocked)throw Error('full');saved.set(k,v);}},document:{addEventListener:()=>{},dispatchEvent:e=>events.push(e.type)},window:{addEventListener:()=>{}}});for(const file of ['planning-data','bank-status'])vm.runInContext(fs.readFileSync(__dirname+'/../js/'+file+'.js','utf8'),c);return {c,saved,events,block:()=>blocked=true,advance:n=>clock+=n};}
 const connection=(over={})=>({id:'bank',institution_name:'Sample Bank',needs_reconnect:false,transaction_status:{last_successful_update:feed,last_failed_update:null},...over});
 test('bank timing stays dated even when Flow checks now; missing and future values cannot become fresh',()=>{
  assert.equal(bankFeedTime(feed,now),feed);for(const value of [null,undefined,0,'',now,'no date','2035-01-01T00:00:00Z'])assert.equal(bankFeedTime(value,now),null);
@@ -39,4 +39,21 @@ test('overlapping checks and late imports cannot move the bank feed backwards or
 });
 test('malformed and blocked status storage cannot write financial account data',()=>{
  const a=app();a.saved.set('flow_bank_feed:dax','invalid');assert.equal(a.c.loadBankFeedStatus().length,0);a.block();assert.doesNotThrow(()=>a.c.rememberBankFeedConnections([connection()],'dax',now));assert.equal(a.saved.has('transactions'),false);assert.equal(a.saved.has('bankAccounts'),false);assert.equal(a.saved.has('flowPlanning'),false);
+});
+test('recent posted transactions can explain an old Plaid timestamp without clearing a reconnect or another bank’s delay',()=>{
+ const {c}=app(), stale={id:'bank',bankCheckedAt:'2026-09-08T18:00:00Z',lastFailedAt:'2026-10-20T18:00:00Z'};
+ const bankRow={source:'bank',status:'posted',bankConnectionId:'bank',date:'2026-10-23'};
+ const dates=c.bankTransactionDates([
+  bankRow,{...bankRow,date:'2026-10-24',status:'pending'},
+  {...bankRow,date:'2026-10-24',source:'manual'},{...bankRow,date:'2026-10-25'},
+  {...bankRow,date:'2026-02-30'},
+  {...bankRow,date:'2026-10-24',bankConnectionId:'other'}
+ ]);
+ assert.equal(dates.get('bank'),'2026-10-23');
+ assert.equal(c.bankFeedSummary([stale],'ready',dates).title,'Latest bank transaction: Oct 23');
+ assert.equal(c.bankFeedSummary([stale],'checking',dates).kind,'activity');
+ assert.equal(c.bankFeedSummary([{...stale,needsReconnect:true}],'ready',dates).kind,'reconnect');
+ assert.equal(c.bankFeedSummary([stale,{...stale,id:'different-bank'}],'ready',dates).kind,'delayed');
+ assert.equal(c.bankFeedSummary([stale],'ready',dates,now+5*86400000).kind,'delayed');
+ assert.equal(stale.bankCheckedAt,'2026-09-08T18:00:00Z');
 });

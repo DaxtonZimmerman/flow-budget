@@ -74,7 +74,7 @@ function showBankSyncStatus(phase, message) {
     }
     panel.hidden = phase === 'none'; panel.dataset.phase = phase;
     const rows=typeof loadBankFeedStatus==='function'?loadBankFeedStatus(owner):[];
-    const summary=typeof bankFeedSummary==='function'?bankFeedSummary(rows,phase):null;
+    const summary=typeof bankFeedSummary==='function'?bankFeedSummary(rows,phase,loadBankTransactionDates()):null;
     panel.querySelector('#flow-bank-sync-status').textContent = summary?.title || message;
     panel.querySelector('#flow-bank-sync-status').setAttribute('aria-live',['error','reconnect','signin'].includes(phase)?'polite':'off');
     panel.dataset.feedKind=summary?.kind || phase;

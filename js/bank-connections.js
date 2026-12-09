@@ -107,7 +107,7 @@ async function showBankConnections() {
                 : 'Ask the Flow owner for approval before connecting your bank.';
         }
         bankList.replaceChildren();
-
+        const transactionDates=loadBankTransactionDates();
         for (const connection of data.connections) {
             if (connection.recovery_required) {
                 const row = document.createElement('li'), name = document.createElement('strong'), finish = document.createElement('button');
@@ -127,7 +127,7 @@ async function showBankConnections() {
             name.textContent = connection.environment === "sandbox"
                 ? `${connection.institution_name} (test)` : connection.institution_name;
             const feed=loadBankFeedStatus().find(row=>row.id===connection.id);
-            updated.textContent=feed?bankFeedState(feed).title:connection.needs_reconnect?'Reconnect needed':'Bank feed timing unavailable';
+            updated.textContent=feed?bankFeedState(feed,Date.now(),transactionDates.get(connection.id)).title:connection.needs_reconnect?'Reconnect needed':'Bank feed timing unavailable';
             const feedDetails=document.createElement('button');feedDetails.type='button';feedDetails.className='inline-link bank-feed-account-link';feedDetails.textContent='Update details';feedDetails.setAttribute('data-bank-feed-open','');
             if (connection.needs_reconnect) updated.className = "bank-warning";
             syncButton.type = "button";
@@ -149,7 +149,7 @@ async function showBankConnections() {
                         String(Date.now())
                     );
                     const currentFeed=loadBankFeedStatus().find(row=>row.id===connection.id);
-                    updated.textContent=currentFeed?bankFeedState(currentFeed).title:'Bank feed timing unavailable';
+                    updated.textContent=currentFeed?bankFeedState(currentFeed,Date.now(),loadBankTransactionDates().get(connection.id)).title:'Bank feed timing unavailable';
                     bankMessage.textContent = `Checked ${connection.institution_name}. New activity can arrive later from your bank.`;
                 } catch (error) {
                     bankMessage.textContent = error.message;
@@ -189,7 +189,7 @@ async function showBankConnections() {
                                     await syncBankConnection(connection.id);
                                     await showBankConnections();
                                     const refreshedFeed = loadBankFeedStatus().find(row => row.id === connection.id);
-                                    const refreshedState = refreshedFeed && bankFeedState(refreshedFeed);
+                                    const refreshedState = refreshedFeed && bankFeedState(refreshedFeed,Date.now(),loadBankTransactionDates().get(connection.id));
                                     bankMessage.textContent = refreshedState?.kind === 'connected'
                                         ? 'Bank sign-in updated. Available transactions are synced.'
                                         : 'Bank sign-in updated. Flow will keep checking for new transactions.';
